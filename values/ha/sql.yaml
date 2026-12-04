@@ -3,16 +3,25 @@ replicas: 3
 
 image:
   repository: ghcr.io/hanzoai/sql
-  tag: latest
+  tag: 19.0.0
 
+# Native ZAP (:9651) is enabled via /etc/postgresql/postgresql.conf (zap_fdw).
 args:
-  - --zap-port=9651
-  - --data-dir=/data
+  - sqld
+  - -c
+  - config_file=/etc/postgresql/postgresql.conf
 
 env:
-  SQL_DATA_DIR: /data
-  SQL_ZAP_ENABLED: "true"
-  SQL_ZAP_PORT: "9651"
+  PGDATA: /data/pgdata
+  SQL_DATA: /data/pgdata
+  SQL_USER: hanzo
+  SQL_DB: cloud
+
+# Supply SQL_PASSWORD from a cluster Secret / KMS (never commit secret values).
+envFrom:
+  - secretRef:
+      name: sql-credentials
+      optional: true
 
 ports:
   - name: pg

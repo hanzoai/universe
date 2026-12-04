@@ -3,7 +3,7 @@ replicas: 1
 
 image:
   repository: ghcr.io/hanzoai/cloud
-  tag: latest
+  tag: 1.801.613
   pullPolicy: IfNotPresent
 
 command: []
@@ -12,6 +12,7 @@ args: []
 serviceAccountName: ""
 
 env: {}
+envFrom: []
 
 ports:
   - name: http

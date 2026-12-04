@@ -3,7 +3,7 @@ replicas: 2
 
 image:
   repository: ghcr.io/hanzoai/ingress
-  tag: latest
+  tag: 1.10.21
 
 env:
   INGRESS_S3_ZAP: zap://s3.hanzo.svc.cluster.local:18901

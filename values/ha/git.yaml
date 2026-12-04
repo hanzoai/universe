@@ -3,7 +3,7 @@ replicas: 1
 
 image:
   repository: ghcr.io/hanzoai/git
-  tag: latest
+  tag: 1.28.3
 
 env:
   FORGE_DATA_DIR: /data
@@ -29,13 +29,13 @@ persistence:
 probes:
   liveness:
     enabled: true
-    path: /api/healthz
+    path: /v1/version
     port: http
     initialDelaySeconds: 15
     periodSeconds: 15
   readiness:
     enabled: true
-    path: /api/healthz
+    path: /v1/version
     port: http
     initialDelaySeconds: 10
     periodSeconds: 10

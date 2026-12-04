@@ -1,17 +1,23 @@
 # Hanzo Universe (OSS)
 
-Open-source declarative stack for running the full Hanzo sovereign cloud locally (Dockerless, embedded SQLite, native ZAP) or in multi-node high availability (`hanzo-kube` / `k3s`), complete with self-contained Helm charts and a `@hanzo/browser` + Vitest agentic E2E suite.
+Open-source declarative stack for running, launching, and reselling the full Hanzo sovereign cloud — locally (Dockerless, embedded SQLite, native ZAP) or in multi-node high availability (`hanzoai/k8s` / `k3s` + `hanzod`), with pinned semver images, self-contained Helm charts, and a `@hanzo/browser` + Vitest agentic E2E suite.
 
-## Architecture
+## Pinned Images & Native ZAP Ports
 
-- **Issuer**: `https://hanzo.ai`
-- **Public API**: `https://api.hanzo.ai` (`/v1/*`)
-- **Declarative manifest**: [`universe.yaml`](./universe.yaml) (`apiVersion: hanzo.ai/v1`, `edition: oss`, reconciled by `hanzod /v1/reconcile`)
-- **Profiles**:
-  - `local`: Dockerless developer stack — embedded SQLite, `IAM_DEV_BOOTSTRAP=1`, `hanzoai/cloud` + ZAP plugins, `hanzod :3690` local AI engine, and OSS `hanzoai/app` (`web/` on `:3000`).
-  - `ha`: Multi-node `hanzo-kube` / `k3s` — native `ghcr.io/hanzoai/sql` (ZAP `:9651`), `ghcr.io/hanzoai/kv` (ZAP `:9653` via `/usr/lib/kv/modules/zap.so`), `ghcr.io/hanzoai/s3` (ZAP `:18901`, rack-aware replication `010`), `ghcr.io/hanzoai/git`, `ghcr.io/hanzoai/cloud` (HA `replicas: 2`), and `ghcr.io/hanzoai/ingress` (HA `replicas: 2`, S3-backed static sites).
+All images use immutable semver tags with native ZAP built directly into each service binary (no floating tags, no wrapper images):
 
-## Quickstart
+| Service | Image | Native ZAP | Values Overlay |
+|---------|-------|------------|----------------|
+| Operator | `ghcr.io/hanzoai/operator:1.0.32` | — | [`values/ha/operator.yaml`](./values/ha/operator.yaml) |
+| SQL | `ghcr.io/hanzoai/sql:19.0.0` | `:9651` | [`values/ha/sql.yaml`](./values/ha/sql.yaml) |
+| KV | `ghcr.io/hanzoai/kv:9.1.0` | `:9653` | [`values/ha/kv.yaml`](./values/ha/kv.yaml) |
+| S3 | `ghcr.io/hanzoai/s3:1.0.41` | `:18901` | [`values/ha/s3.yaml`](./values/ha/s3.yaml) |
+| Git | `ghcr.io/hanzoai/git:1.28.3` | — | [`values/ha/git.yaml`](./values/ha/git.yaml) |
+| Cloud | `ghcr.io/hanzoai/cloud:1.801.613` | `:9653` | [`values/ha/cloud.yaml`](./values/ha/cloud.yaml) |
+| Ingress | `ghcr.io/hanzoai/ingress:1.10.21` | — | [`values/ha/ingress.yaml`](./values/ha/ingress.yaml) |
+| Reseller | `ghcr.io/hanzoai/cloud:1.801.613` | `:9653` | [`values/ha/reseller.yaml`](./values/ha/reseller.yaml) |
+
+## Quickstart (Local Sovereign Stack)
 
 ```bash
 # Boot local Dockerless sovereign stack (embedded SQLite + IAM_DEV_BOOTSTRAP=1)
@@ -27,18 +33,39 @@ make e2e
 make down
 ```
 
-## Helm Charts
+## Launch & Resell Your Own Cloud (`hanzoai/k8s` + `hanzod`)
+
+Every deployment includes the complete commercial launch & resell plugin suite (`iam`, `billing`, `commerce`, `marketplace`, `affiliate`, `referrals`, `authors`, `domain`, `compute`, `blueprint`, `deploy`, `payout`, `platform`, `s3`, `git`, `ai`, `agent`, `tasks`, `team`, `bot`, `code`, `base`, `flag`):
+
+1. **Bootstrap the cluster** with [`hanzoai/k8s`](https://github.com/hanzoai/k8s) (`hanzo-ingress` pre-wired) and install the `hanzoai/operator` for `HelmRelease` CRD reconciliation:
+   ```bash
+   helm upgrade --install operator charts/app -n hanzo --create-namespace -f values/ha/operator.yaml
+   ```
+2. **Deploy the native ZAP data plane & core services**:
+   ```bash
+   for svc in sql kv s3 git cloud ingress; do
+     helm upgrade --install "$svc" charts/app -n hanzo -f "values/ha/${svc}.yaml"
+   done
+   ```
+3. **Launch a white-label reseller cloud** using [`values/ha/reseller.yaml`](./values/ha/reseller.yaml) — customize `CLOUD_BRAND`, `CLOUD_IAM_ISSUER`, `ADMIN_WL_TENANT_ORGS`, and your domain to enable 15% recurring affiliate commissions, x402 pay-per-call marketplace, GPU/compute resale, domain registrar resale, and S3 static sites:
+   ```bash
+   # Provision payment rails in Kubernetes Secrets / Hanzo KMS (never commit secrets)
+   # Secrets: reseller-stripe-credentials, reseller-square-credentials, reseller-x402-credentials
+   helm upgrade --install reseller charts/app -n hanzo -f values/ha/reseller.yaml
+   ```
+
+## Helm Validation
 
 A single self-contained chart (`charts/app`) drives every profile overlay under `values/local/` and `values/ha/`:
 
 ```bash
+make lint
 make helm-check
 
-# Render a specific service manifest
-helm template cloud charts/app -f values/local/cloud.yaml
-helm template sql   charts/app -f values/ha/sql.yaml
-helm template kv    charts/app -f values/ha/kv.yaml
-helm template s3    charts/app -f values/ha/s3.yaml
+# Render individual manifests
+helm template operator charts/app -f values/ha/operator.yaml
+helm template cloud    charts/app -f values/ha/cloud.yaml
+helm template reseller charts/app -f values/ha/reseller.yaml
 ```
 
 ## Agentic E2E Suite (`e2e/`)

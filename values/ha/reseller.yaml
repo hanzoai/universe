@@ -1,0 +1,106 @@
+# White-label / Partner Reseller Cloud Overlay
+# Launch a branded, multi-tenant reseller cloud on hanzoai/k8s + hanzod:
+#   helm upgrade --install reseller charts/app -n hanzo -f values/ha/reseller.yaml
+#
+# Customize CLOUD_BRAND, CLOUD_IAM_ISSUER, CLOUD_API_URL, ADMIN_WL_TENANT_ORGS,
+# and ingress.hosts[0].host for your partner domain. Provide payment rail keys
+# via Kubernetes Secrets / Hanzo KMS (never commit secret values).
+
+kind: Deployment
+replicas: 2
+
+image:
+  repository: ghcr.io/hanzoai/cloud
+  tag: 1.801.613
+
+args:
+  - --listen=:8080
+  - --iam-issuer=https://id.partner.example
+  - --brand=partner
+
+env:
+  # White-label identity & multi-tenant reseller contract
+  CLOUD_BRAND: partner
+  CLOUD_IAM_ISSUER: https://id.partner.example
+  CLOUD_API_URL: https://api.partner.example
+  CLOUD_LISTEN: :8080
+  CLOUD_ZAP_LISTEN: 127.0.0.1:9653
+  ADMIN_WL_TENANT_ORGS: partner,partner-resellers
+
+  # Native ZAP data plane (hanzoai/sql, hanzoai/kv, hanzoai/s3, hanzoai/git)
+  CLOUD_SQL_DSN: sql://sql.hanzo.svc.cluster.local:9651/cloud
+  CLOUD_KV_ADDR: zap://kv.hanzo.svc.cluster.local:9653
+  CLOUD_S3_ZAP: zap://s3.hanzo.svc.cluster.local:18901
+  CLOUD_GIT_URL: http://git.hanzo.svc.cluster.local:3000
+
+  # Full commercial launch & resell plugin suite
+  CLOUD_PLUGINS: iam,billing,commerce,marketplace,affiliate,referrals,authors,domain,compute,blueprint,deploy,payout,platform,s3,git,ai,agent,tasks,team,bot,code,base,flag
+
+  # Affiliate & referral program: 15% recurring commission
+  CLOUD_AFFILIATE_ENABLED: "true"
+  CLOUD_AFFILIATE_COMMISSION_PCT: "15"
+  CLOUD_AFFILIATE_RECURRING: "true"
+
+  # x402 pay-per-call marketplace + compute/GPU, domain registrar & S3 static sites resale
+  CLOUD_MARKETPLACE_X402_ENABLED: "true"
+  CLOUD_COMPUTE_RESALE_ENABLED: "true"
+  CLOUD_GPU_RESALE_ENABLED: "true"
+  CLOUD_DOMAIN_RESALE_ENABLED: "true"
+  CLOUD_S3_STATIC_SITES_ENABLED: "true"
+  CLOUD_S3_STATIC_BUCKET: static-sites
+  IAM_DEV_BOOTSTRAP: "0"
+
+# Payment rail Secrets (provision via Hanzo KMS / kubectl create secret):
+#   - reseller-stripe-credentials : STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_CONNECT_CLIENT_ID
+#   - reseller-square-credentials : SQUARE_ACCESS_TOKEN, SQUARE_LOCATION_ID, SQUARE_WEBHOOK_SIGNATURE_KEY
+#   - reseller-x402-credentials   : X402_PAYTO_ADDRESS, X402_FACILITATOR_URL
+envFrom:
+  - secretRef:
+      name: reseller-stripe-credentials
+      optional: true
+  - secretRef:
+      name: reseller-square-credentials
+      optional: true
+  - secretRef:
+      name: reseller-x402-credentials
+      optional: true
+
+ports:
+  - name: http
+    containerPort: 8080
+
+zap:
+  enabled: false
+  port: 9653
+
+probes:
+  liveness:
+    enabled: true
+    path: /healthz
+    port: http
+    initialDelaySeconds: 10
+    periodSeconds: 15
+  readiness:
+    enabled: true
+    path: /healthz
+    port: http
+    initialDelaySeconds: 5
+    periodSeconds: 10
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/instance: reseller
+
+ingress:
+  enabled: true
+  className: hanzo
+  hosts:
+    - host: api.partner.example
+      paths:
+        - path: /v1
+          pathType: Prefix
+          portName: http

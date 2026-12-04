@@ -95,22 +95,23 @@ else
     echo "[boot] starting hanzoai/cloud (sqlite=${CLOUD_DATA_DIR}, IAM_DEV_BOOTSTRAP=${IAM_DEV_BOOTSTRAP})"
     nohup "$CLOUD_BIN" \
       --listen "$CLOUD_LISTEN" \
-      --zap "$CLOUD_ZAP_LISTEN" \
       --data-dir "$CLOUD_DATA_DIR" \
       --iam-issuer "$CLOUD_IAM_ISSUER" \
       >"${RUN_DIR}/cloud.log" 2>&1 &
     echo $! >"${RUN_DIR}/cloud.pid"
     wait_for "cloud" "${CLOUD_URL}/healthz" "$STARTUP_TIMEOUT"
   elif [[ "${CLOUD_ALLOW_CONTAINER:-0}" == "1" ]] && command -v docker >/dev/null 2>&1; then
-    echo "[boot] starting ghcr.io/hanzoai/cloud:latest via container fallback"
+    CLOUD_IMAGE="${CLOUD_IMAGE:-ghcr.io/hanzoai/cloud:1.801.613}"
+    echo "[boot] starting ${CLOUD_IMAGE} via container fallback"
     docker run -d --rm \
       --name hanzo-universe-cloud \
       -p "${CLOUD_LISTEN}:8080" \
       -v "${CLOUD_DATA_DIR}:/data" \
       -e "CLOUD_DATA_DIR=/data" \
       -e "CLOUD_IAM_ISSUER=${CLOUD_IAM_ISSUER}" \
+      -e "CLOUD_ZAP_LISTEN=${CLOUD_ZAP_LISTEN}" \
       -e "IAM_DEV_BOOTSTRAP=${IAM_DEV_BOOTSTRAP}" \
-      ghcr.io/hanzoai/cloud:latest >"${RUN_DIR}/cloud.cid"
+      "${CLOUD_IMAGE}" >"${RUN_DIR}/cloud.cid"
     wait_for "cloud" "${CLOUD_URL}/healthz" "$STARTUP_TIMEOUT"
   else
     echo "[error] hanzoai/cloud binary or checkout not found." >&2

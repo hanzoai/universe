@@ -22,6 +22,8 @@ profiles:
       engine: sqlite
       dataDir: .hanzo/data
     env:
+      CLOUD_BRAND: hanzo
+      ADMIN_WL_TENANT_ORGS: hanzo
       CLOUD_IAM_ISSUER: https://hanzo.ai
       CLOUD_API_URL: https://api.hanzo.ai
       CLOUD_LISTEN: 127.0.0.1:8080
@@ -30,20 +32,34 @@ profiles:
     services:
       - name: cloud
         repo: github.com/hanzoai/cloud
-        image: ghcr.io/hanzoai/cloud:latest
+        image: ghcr.io/hanzoai/cloud:1.801.613
         listen: 127.0.0.1:8080
         zapPort: 9653
         healthz: http://127.0.0.1:8080/healthz
         plugins:
           - iam
-          - flag
-          - base
+          - billing
+          - commerce
+          - marketplace
+          - affiliate
+          - referrals
+          - authors
+          - domain
+          - compute
+          - blueprint
+          - deploy
+          - payout
+          - platform
+          - s3
+          - git
           - ai
           - agent
           - tasks
           - team
           - bot
           - code
+          - base
+          - flag
       - name: hanzod
         listen: 127.0.0.1:3690
         healthz: http://127.0.0.1:3690/healthz
@@ -59,7 +75,7 @@ profiles:
         healthz: http://127.0.0.1:3000/
 
   ha:
-    description: Multi-node hanzo-kube / k3s high-availability stack backed by native ZAP services (SQL, KV, S3, Git, Cloud, Ingress).
+    description: Multi-node hanzo-kube / k3s high-availability stack backed by native ZAP services (SQL, KV, S3, Git, Operator, Cloud, Ingress) with full Launch & Resell support.
     mode: kubernetes
     orchestrator:
       - hanzo-kube
@@ -70,30 +86,79 @@ profiles:
       kvPort: 9653
       s3Port: 18901
     services:
+      - name: operator
+        image: ghcr.io/hanzoai/operator:1.0.32
+        replicas: 2
+        values: values/ha/operator.yaml
       - name: sql
-        image: ghcr.io/hanzoai/sql:latest
+        image: ghcr.io/hanzoai/sql:19.0.0
         zapPort: 9651
         values: values/ha/sql.yaml
       - name: kv
-        image: ghcr.io/hanzoai/kv:latest
+        image: ghcr.io/hanzoai/kv:9.1.0
         zapPort: 9653
         values: values/ha/kv.yaml
       - name: s3
-        image: ghcr.io/hanzoai/s3:latest
+        image: ghcr.io/hanzoai/s3:1.0.41
         zapPort: 18901
         replication: "010"
         values: values/ha/s3.yaml
       - name: git
-        image: ghcr.io/hanzoai/git:latest
+        image: ghcr.io/hanzoai/git:1.28.3
         values: values/ha/git.yaml
       - name: cloud
-        image: ghcr.io/hanzoai/cloud:latest
+        image: ghcr.io/hanzoai/cloud:1.801.613
         replicas: 2
         values: values/ha/cloud.yaml
+        plugins:
+          - iam
+          - billing
+          - commerce
+          - marketplace
+          - affiliate
+          - referrals
+          - authors
+          - domain
+          - compute
+          - blueprint
+          - deploy
+          - payout
+          - platform
+          - s3
+          - git
+          - ai
+          - agent
+          - tasks
+          - team
+          - bot
+          - code
+          - base
+          - flag
+        paymentRails:
+          - name: stripe
+            secretRef: cloud-stripe-credentials
+          - name: square
+            secretRef: cloud-square-credentials
+          - name: x402
+            secretRef: cloud-x402-credentials
       - name: ingress
-        image: ghcr.io/hanzoai/ingress:latest
+        image: ghcr.io/hanzoai/ingress:1.10.21
         replicas: 2
         values: values/ha/ingress.yaml
+
+  reseller:
+    description: White-label multi-tenant partner reseller cloud overlay on hanzoai/k8s + hanzod (custom domain, 15% recurring affiliate commission, x402 marketplace, GPU/compute, domains, S3 static sites).
+    mode: kubernetes
+    orchestrator:
+      - hanzo-kube
+      - k3s
+    namespace: hanzo
+    extends: ha
+    services:
+      - name: reseller
+        image: ghcr.io/hanzoai/cloud:1.801.613
+        replicas: 2
+        values: values/ha/reseller.yaml
 
 charts:
   - name: app
@@ -103,6 +168,10 @@ charts:
         profile: local
         values:
           - values/local/cloud.yaml
+      - name: operator
+        profile: ha
+        values:
+          - values/ha/operator.yaml
       - name: sql
         profile: ha
         values:
@@ -127,3 +196,7 @@ charts:
         profile: ha
         values:
           - values/ha/ingress.yaml
+      - name: reseller
+        profile: reseller
+        values:
+          - values/ha/reseller.yaml

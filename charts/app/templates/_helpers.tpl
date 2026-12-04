@@ -56,6 +56,10 @@ containers:
         value: {{ $v | quote }}
       {{- end }}
     {{- end }}
+    {{- with .Values.envFrom }}
+    envFrom:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
     {{- if .Values.probes.liveness.enabled }}
     livenessProbe:
       {{- if .Values.probes.liveness.tcpSocket }}

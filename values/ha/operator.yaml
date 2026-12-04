@@ -1,0 +1,59 @@
+kind: Deployment
+replicas: 2
+
+image:
+  repository: ghcr.io/hanzoai/operator
+  tag: 1.0.32
+
+serviceAccountName: hanzo-operator
+
+# Reconciles HelmRelease and Hanzo platform CRDs across the cluster.
+env:
+  OPERATOR_API_GROUP: hanzo.ai
+  OPERATOR_NAMESPACE: hanzo
+  WATCH_NAMESPACE: ""
+  LEADER_ELECT: "true"
+  HEALTH_ADDR: "0.0.0.0:8081"
+  LOG_LEVEL: info
+  RECONCILE_HELM_RELEASE: "true"
+
+ports:
+  - name: health
+    containerPort: 8081
+
+zap:
+  enabled: false
+
+service:
+  enabled: true
+  type: ClusterIP
+
+probes:
+  liveness:
+    enabled: true
+    path: /healthz
+    port: health
+    initialDelaySeconds: 10
+    periodSeconds: 15
+  readiness:
+    enabled: true
+    path: /readyz
+    port: health
+    initialDelaySeconds: 5
+    periodSeconds: 10
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "1"
+    memory: 512Mi
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/instance: operator

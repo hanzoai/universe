@@ -3,7 +3,7 @@ replicas: 3
 
 image:
   repository: ghcr.io/hanzoai/kv
-  tag: latest
+  tag: 9.1.0
 
 args:
   - /etc/hanzo/kv.conf
@@ -26,7 +26,7 @@ configFiles:
     port 6379
     dir /data
     appendonly yes
-    loadmodule /usr/lib/kv/modules/zap.so --port 9653
+    loadmodule /usr/lib/kv/modules/zap.so PORT 9653
 
 persistence:
   enabled: true

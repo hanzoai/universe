@@ -39,7 +39,7 @@ e2e:
 lint:
 	@for f in scripts/*.sh; do bash -n "$$f"; done
 	@python3 -c 'import glob, yaml; [list(yaml.safe_load_all(open(f))) for f in ["universe.yaml", "hanzo.yml", "charts/app/Chart.yaml", "charts/app/values.yaml"] + sorted(glob.glob("values/*/*.yaml"))]; print("yaml ok")'
-	@! grep -rnE "hanzo[-]inc/|s[k]-[A-Za-z0-9]{20,}|gh[po]_[A-Za-z0-9]{20,}" universe.yaml Makefile hanzo.yml scripts charts values e2e README.md
+	@! grep -rnE "hanzo[-]inc/|s[k]-[A-Za-z0-9]{20,}|gh[po]_[A-Za-z0-9]{20,}|[:]latest|[-]zap|[Pp]lay[w]right" universe.yaml Makefile hanzo.yml scripts charts values e2e/tests e2e/package.json README.md
 	@echo "lint ok"
 
 helm-check:

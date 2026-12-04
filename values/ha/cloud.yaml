@@ -3,14 +3,14 @@ replicas: 2
 
 image:
   repository: ghcr.io/hanzoai/cloud
-  tag: latest
+  tag: 1.801.613
 
 args:
   - --listen=:8080
-  - --zap=127.0.0.1:9653
   - --iam-issuer=https://hanzo.ai
 
 env:
+  CLOUD_BRAND: hanzo
   CLOUD_IAM_ISSUER: https://hanzo.ai
   CLOUD_API_URL: https://api.hanzo.ai
   CLOUD_LISTEN: :8080
@@ -18,7 +18,25 @@ env:
   CLOUD_SQL_DSN: sql://sql.hanzo.svc.cluster.local:9651/cloud
   CLOUD_KV_ADDR: zap://kv.hanzo.svc.cluster.local:9653
   CLOUD_S3_ZAP: zap://s3.hanzo.svc.cluster.local:18901
+  CLOUD_GIT_URL: http://git.hanzo.svc.cluster.local:3000
+  CLOUD_PLUGINS: iam,billing,commerce,marketplace,affiliate,referrals,authors,domain,compute,blueprint,deploy,payout,platform,s3,git,ai,agent,tasks,team,bot,code,base,flag
+  ADMIN_WL_TENANT_ORGS: hanzo
+  CLOUD_AFFILIATE_COMMISSION_PCT: "15"
+  CLOUD_AFFILIATE_RECURRING: "true"
+  CLOUD_MARKETPLACE_X402_ENABLED: "true"
   IAM_DEV_BOOTSTRAP: "0"
+
+# Payment rail & IAM credentials injected from cluster Secrets / KMS (never commit values).
+envFrom:
+  - secretRef:
+      name: cloud-stripe-credentials
+      optional: true
+  - secretRef:
+      name: cloud-square-credentials
+      optional: true
+  - secretRef:
+      name: cloud-x402-credentials
+      optional: true
 
 ports:
   - name: http
