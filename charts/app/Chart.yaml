@@ -1,0 +1,17 @@
+apiVersion: v2
+name: app
+description: Hanzo Universe (OSS) application chart for Deployments, StatefulSets, Services, ConfigMaps, and Ingresses.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+home: https://github.com/hanzoai/universe
+sources:
+  - https://github.com/hanzoai/universe
+maintainers:
+  - name: Hanzo AI
+    url: https://hanzo.ai
+keywords:
+  - hanzo
+  - universe
+  - zap
+  - sovereign-cloud

@@ -1,0 +1,53 @@
+kind: StatefulSet
+replicas: 3
+
+image:
+  repository: ghcr.io/hanzoai/s3
+  tag: latest
+
+args:
+  - server
+  - -dir=/data
+  - -s3
+  - -s3.port=8333
+  - -s3.zap.port=18901
+  - -master.defaultReplication=010
+
+env:
+  S3_REPLICATION: "010"
+  S3_ZAP_PORT: "18901"
+
+ports:
+  - name: http
+    containerPort: 8333
+
+zap:
+  enabled: true
+  port: 18901
+
+persistence:
+  enabled: true
+  mountPath: /data
+  size: 100Gi
+
+probes:
+  liveness:
+    enabled: true
+    tcpSocket: true
+    port: zap
+    initialDelaySeconds: 15
+    periodSeconds: 15
+  readiness:
+    enabled: true
+    tcpSocket: true
+    port: zap
+    initialDelaySeconds: 5
+    periodSeconds: 10
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/instance: s3

@@ -1,0 +1,130 @@
+import crypto from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { BrowserSession } from "@hanzo/browser";
+import {
+  APP_URL,
+  CLOUD_URL,
+  IAM_CLIENT_ID,
+  extractCookies,
+  httpRequest,
+  isReachable,
+} from "./helpers.ts";
+
+const cloudUp = await isReachable(`${CLOUD_URL}/healthz`);
+const appUp = APP_URL ? await isReachable(`${APP_URL}/`) : false;
+
+describe.skipIf(!cloudUp)("02 — Local IAM password signup, signin, token introspection, and wallet", () => {
+  const suffix = crypto.randomBytes(4).toString("hex");
+  const username = `e2e_${suffix}`;
+  const email = `${username}@local.hanzo.test`;
+  const password = `Hanzo!${suffix}99`;
+  let sessionCookie = "";
+  let accessToken = "";
+
+  it("creates a local account via POST /v1/iam/signup", async () => {
+    const res = await httpRequest<{ status?: string; msg?: string; data?: Record<string, unknown> }>(
+      `${CLOUD_URL}/v1/iam/signup`,
+      {
+        method: "POST",
+        body: {
+          organization: "hanzo",
+          application: IAM_CLIENT_ID,
+          clientId: IAM_CLIENT_ID,
+          username,
+          email,
+          password,
+          name: `E2E User ${suffix}`,
+        },
+      },
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.json?.status).toBe("ok");
+    expect(res.json?.data?.passwordHash).toBeUndefined();
+  });
+
+  it("signs in via POST /v1/iam/login and resolves identity via GET /v1/iam/whoami", async () => {
+    const loginRes = await httpRequest<{
+      status?: string;
+      data?: string | Record<string, unknown>;
+      access_token?: string;
+    }>(`${CLOUD_URL}/v1/iam/login`, {
+      method: "POST",
+      body: {
+        organization: "hanzo",
+        application: IAM_CLIENT_ID,
+        clientId: IAM_CLIENT_ID,
+        username,
+        password,
+        type: "login",
+      },
+    });
+
+    expect(loginRes.status).toBe(200);
+    expect(loginRes.json?.status).toBe("ok");
+    sessionCookie = extractCookies(loginRes.headers);
+    if (typeof loginRes.json?.access_token === "string") {
+      accessToken = loginRes.json.access_token;
+    }
+
+    if (sessionCookie) {
+      const whoami = await httpRequest<{ status?: string; sub?: string }>(
+        `${CLOUD_URL}/v1/iam/whoami`,
+        { headers: { cookie: sessionCookie } },
+      );
+      expect(whoami.status).toBe(200);
+      expect(whoami.json?.status).toBe("ok");
+      expect(whoami.json?.sub).toContain(username);
+    }
+  });
+
+  it("supports OAuth token introspection at POST /v1/iam/oauth/introspect", async () => {
+    const tokenToCheck = accessToken || "invalid-e2e-probe-token";
+    const body = new URLSearchParams({ token: tokenToCheck }).toString();
+    const res = await httpRequest<{ active?: boolean }>(`${CLOUD_URL}/v1/iam/oauth/introspect`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body,
+    });
+
+    expect([200, 401]).toContain(res.status);
+    if (res.status === 200) {
+      expect(typeof res.json?.active).toBe("boolean");
+      if (!accessToken) {
+        expect(res.json?.active).toBe(false);
+      }
+    }
+  });
+
+  it("offers Web3 wallet authentication capability", async () => {
+    const methodsRes = await httpRequest<{
+      data?: { web3?: boolean; web3Chains?: string[] };
+      web3?: boolean;
+      web3Chains?: string[];
+    }>(`${CLOUD_URL}/v1/iam/auth/methods?clientId=${encodeURIComponent(IAM_CLIENT_ID)}`);
+
+    expect(methodsRes.status).toBe(200);
+    const data = methodsRes.json?.data ?? methodsRes.json;
+    expect(data?.web3).toBe(true);
+    if (Array.isArray(data?.web3Chains)) {
+      expect(data.web3Chains.length).toBeGreaterThan(0);
+    }
+  });
+
+  it.skipIf(!appUp)("renders auth UI via @hanzo/browser when E2E_APP_URL is set", async () => {
+    const session = await BrowserSession.create({
+      headless: true,
+      mode: "cdp",
+    });
+    try {
+      await session.open(APP_URL);
+      await session.waitForLoad(15_000);
+      const title = await session.title();
+      const snap = await session.snapshot({ interactive: true, compact: true });
+      expect(typeof title).toBe("string");
+      expect(snap).toBeTruthy();
+    } finally {
+      await session.close();
+    }
+  });
+});

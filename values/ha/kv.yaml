@@ -1,0 +1,56 @@
+kind: StatefulSet
+replicas: 3
+
+image:
+  repository: ghcr.io/hanzoai/kv
+  tag: latest
+
+args:
+  - /etc/hanzo/kv.conf
+
+env:
+  KV_ZAP_PORT: "9653"
+
+ports:
+  - name: kv
+    containerPort: 6379
+
+zap:
+  enabled: true
+  port: 9653
+
+configMountPath: /etc/hanzo
+configFiles:
+  kv.conf: |
+    bind 0.0.0.0
+    port 6379
+    dir /data
+    appendonly yes
+    loadmodule /usr/lib/kv/modules/zap.so --port 9653
+
+persistence:
+  enabled: true
+  mountPath: /data
+  size: 20Gi
+
+probes:
+  liveness:
+    enabled: true
+    tcpSocket: true
+    port: zap
+    initialDelaySeconds: 10
+    periodSeconds: 15
+  readiness:
+    enabled: true
+    tcpSocket: true
+    port: zap
+    initialDelaySeconds: 5
+    periodSeconds: 10
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/instance: kv

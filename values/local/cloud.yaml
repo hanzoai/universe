@@ -1,0 +1,44 @@
+kind: Deployment
+replicas: 1
+
+image:
+  repository: ghcr.io/hanzoai/cloud
+  tag: latest
+
+args:
+  - --listen=:8080
+  - --zap=127.0.0.1:9653
+  - --data-dir=/data
+  - --iam-issuer=https://hanzo.ai
+
+env:
+  CLOUD_DATA_DIR: /data
+  CLOUD_STORAGE_ENGINE: sqlite
+  CLOUD_IAM_ISSUER: https://hanzo.ai
+  CLOUD_API_URL: https://api.hanzo.ai
+  CLOUD_LISTEN: :8080
+  CLOUD_ZAP_LISTEN: 127.0.0.1:9653
+  IAM_DEV_BOOTSTRAP: "1"
+
+ports:
+  - name: http
+    containerPort: 8080
+
+zap:
+  enabled: false
+  port: 9653
+
+persistence:
+  enabled: true
+  mountPath: /data
+  size: 5Gi
+
+probes:
+  liveness:
+    enabled: true
+    path: /healthz
+    port: http
+  readiness:
+    enabled: true
+    path: /healthz
+    port: http

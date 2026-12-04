@@ -1,0 +1,28 @@
+name: universe-oss
+
+test:
+  - name: lint-and-yaml
+    run: |
+      set -euo pipefail
+      make lint
+
+  - name: helm-charts
+    run: |
+      set -euo pipefail
+      if command -v helm >/dev/null 2>&1; then
+        make helm-check
+      else
+        echo "helm not installed on runner; skipping helm-check"
+      fi
+
+  - name: e2e-typecheck
+    run: |
+      set -euo pipefail
+      cd e2e
+      if command -v pnpm >/dev/null 2>&1; then
+        pnpm install --no-frozen-lockfile
+        pnpm run typecheck
+      elif command -v npm >/dev/null 2>&1; then
+        npm install --no-audit --no-fund
+        npm run typecheck
+      fi

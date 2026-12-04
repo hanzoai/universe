@@ -1,0 +1,75 @@
+kind: Deployment
+replicas: 1
+
+image:
+  repository: ghcr.io/hanzoai/cloud
+  tag: latest
+  pullPolicy: IfNotPresent
+
+command: []
+args: []
+
+serviceAccountName: ""
+
+env: {}
+
+ports:
+  - name: http
+    containerPort: 8080
+    protocol: TCP
+
+zap:
+  enabled: false
+  port: 9653
+
+service:
+  enabled: true
+  type: ClusterIP
+  clusterIP: ""
+
+ingress:
+  enabled: false
+  className: hanzo
+  annotations: {}
+  hosts: []
+  tls: []
+
+probes:
+  liveness:
+    enabled: true
+    path: /healthz
+    port: http
+    initialDelaySeconds: 10
+    periodSeconds: 15
+  readiness:
+    enabled: true
+    path: /healthz
+    port: http
+    initialDelaySeconds: 5
+    periodSeconds: 10
+
+persistence:
+  enabled: false
+  mountPath: /data
+  size: 10Gi
+  storageClassName: ""
+  accessModes:
+    - ReadWriteOnce
+
+configFiles: {}
+configMountPath: /etc/hanzo
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+
+topologySpreadConstraints: []
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []

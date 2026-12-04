@@ -1,0 +1,129 @@
+apiVersion: hanzo.ai/v1
+kind: Universe
+metadata:
+  name: hanzo-universe-oss
+  edition: oss
+  repository: https://github.com/hanzoai/universe
+
+edition: oss
+issuer: https://hanzo.ai
+api: https://api.hanzo.ai
+
+reconcile:
+  endpoint: /v1/reconcile
+  engine: hanzod
+  defaultProfile: local
+
+profiles:
+  local:
+    description: Dockerless sovereign developer stack with embedded SQLite, native ZAP plugins, local hanzod AI engine, and OSS web app.
+    mode: dockerless
+    storage:
+      engine: sqlite
+      dataDir: .hanzo/data
+    env:
+      CLOUD_IAM_ISSUER: https://hanzo.ai
+      CLOUD_API_URL: https://api.hanzo.ai
+      CLOUD_LISTEN: 127.0.0.1:8080
+      CLOUD_ZAP_LISTEN: 127.0.0.1:9653
+      IAM_DEV_BOOTSTRAP: "1"
+    services:
+      - name: cloud
+        repo: github.com/hanzoai/cloud
+        image: ghcr.io/hanzoai/cloud:latest
+        listen: 127.0.0.1:8080
+        zapPort: 9653
+        healthz: http://127.0.0.1:8080/healthz
+        plugins:
+          - iam
+          - flag
+          - base
+          - ai
+          - agent
+          - tasks
+          - team
+          - bot
+          - code
+      - name: hanzod
+        listen: 127.0.0.1:3690
+        healthz: http://127.0.0.1:3690/healthz
+        endpoints:
+          info: /v1/hanzod
+          tee: /v1/hanzod/tee
+          catalog: /v1/engine/catalog
+          reconcile: /v1/reconcile
+      - name: app
+        repo: github.com/hanzoai/app
+        subdir: web
+        listen: 127.0.0.1:3000
+        healthz: http://127.0.0.1:3000/
+
+  ha:
+    description: Multi-node hanzo-kube / k3s high-availability stack backed by native ZAP services (SQL, KV, S3, Git, Cloud, Ingress).
+    mode: kubernetes
+    orchestrator:
+      - hanzo-kube
+      - k3s
+    namespace: hanzo
+    zap:
+      sqlPort: 9651
+      kvPort: 9653
+      s3Port: 18901
+    services:
+      - name: sql
+        image: ghcr.io/hanzoai/sql:latest
+        zapPort: 9651
+        values: values/ha/sql.yaml
+      - name: kv
+        image: ghcr.io/hanzoai/kv:latest
+        zapPort: 9653
+        values: values/ha/kv.yaml
+      - name: s3
+        image: ghcr.io/hanzoai/s3:latest
+        zapPort: 18901
+        replication: "010"
+        values: values/ha/s3.yaml
+      - name: git
+        image: ghcr.io/hanzoai/git:latest
+        values: values/ha/git.yaml
+      - name: cloud
+        image: ghcr.io/hanzoai/cloud:latest
+        replicas: 2
+        values: values/ha/cloud.yaml
+      - name: ingress
+        image: ghcr.io/hanzoai/ingress:latest
+        replicas: 2
+        values: values/ha/ingress.yaml
+
+charts:
+  - name: app
+    path: charts/app
+    releases:
+      - name: cloud
+        profile: local
+        values:
+          - values/local/cloud.yaml
+      - name: sql
+        profile: ha
+        values:
+          - values/ha/sql.yaml
+      - name: kv
+        profile: ha
+        values:
+          - values/ha/kv.yaml
+      - name: s3
+        profile: ha
+        values:
+          - values/ha/s3.yaml
+      - name: git
+        profile: ha
+        values:
+          - values/ha/git.yaml
+      - name: cloud
+        profile: ha
+        values:
+          - values/ha/cloud.yaml
+      - name: ingress
+        profile: ha
+        values:
+          - values/ha/ingress.yaml

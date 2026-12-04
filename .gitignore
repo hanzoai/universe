@@ -1,0 +1,29 @@
+# Local runtime & state
+.hanzo/run/
+.hanzo/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies & build artifacts
+node_modules/
+vendor/
+dist/
+coverage/
+.vitest/
+*.tgz
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo

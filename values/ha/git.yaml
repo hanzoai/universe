@@ -1,0 +1,41 @@
+kind: StatefulSet
+replicas: 1
+
+image:
+  repository: ghcr.io/hanzoai/git
+  tag: latest
+
+env:
+  FORGE_DATA_DIR: /data
+  FORGE_SQL_DSN: sql://sql.hanzo.svc.cluster.local:9651/git
+  FORGE_KV_ADDR: zap://kv.hanzo.svc.cluster.local:9653
+  FORGE_S3_ZAP: zap://s3.hanzo.svc.cluster.local:18901
+  FORGE_IAM_ISSUER: https://hanzo.ai
+
+ports:
+  - name: http
+    containerPort: 3000
+  - name: ssh
+    containerPort: 2222
+
+zap:
+  enabled: false
+
+persistence:
+  enabled: true
+  mountPath: /data
+  size: 50Gi
+
+probes:
+  liveness:
+    enabled: true
+    path: /api/healthz
+    port: http
+    initialDelaySeconds: 15
+    periodSeconds: 15
+  readiness:
+    enabled: true
+    path: /api/healthz
+    port: http
+    initialDelaySeconds: 10
+    periodSeconds: 10

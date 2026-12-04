@@ -1,0 +1,54 @@
+kind: StatefulSet
+replicas: 3
+
+image:
+  repository: ghcr.io/hanzoai/sql
+  tag: latest
+
+args:
+  - --zap-port=9651
+  - --data-dir=/data
+
+env:
+  SQL_DATA_DIR: /data
+  SQL_ZAP_ENABLED: "true"
+  SQL_ZAP_PORT: "9651"
+
+ports:
+  - name: pg
+    containerPort: 5432
+
+zap:
+  enabled: true
+  port: 9651
+
+service:
+  enabled: true
+  type: ClusterIP
+
+persistence:
+  enabled: true
+  mountPath: /data
+  size: 50Gi
+
+probes:
+  liveness:
+    enabled: true
+    tcpSocket: true
+    port: zap
+    initialDelaySeconds: 15
+    periodSeconds: 15
+  readiness:
+    enabled: true
+    tcpSocket: true
+    port: zap
+    initialDelaySeconds: 5
+    periodSeconds: 10
+
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/instance: sql
