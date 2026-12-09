@@ -80,3 +80,7 @@ Uses **Vitest** and **`@hanzo/browser`** (native CDP/ZAP automation):
 ## License
 
 Apache-2.0 — see [`LICENSE`](./LICENSE).
+
+## Hanzo HA & Quasar Consensus architecture
+
+Universe is the canonical desired state for cloud, network/ingress, data-plane, and blockchain infrastructure. Bootstrap independent native Quasar coordination through Hanzo HA (`hanzoai/ha`, `github.com/luxfi/consensus/protocol/quasar`) with `hanzoai/kine` retained as the Kubernetes etcd-compatible adapter before dependent Kubernetes and application services. Rendezvous hashing in `hanzoai/ha` is for placement preferences only; Quasar/Kine coordination provides fenced writer ownership. CD owns Git-to-CR specs; Operator reconciles workloads; Hanzo Ingress (`hanzoai/ingress`, retiring and absorbing `hanzo-ha-proxy`) owns L4/L7 routing and failover; Gateway is the stateless API trust boundary before Cloud. The live 3-node 2/3 CFT quorum profile is distinct from HIP-0125's 7-voter 5/7 BFT finality profile. Replica counts alone do not establish HA: qualify Hanzo SQL (PG 18 in production) physical replication, Hanzo KV (`hanzoai/kv`) persistence, Hanzo S3 (`hanzoai/s3`) master/filer/volume durability, fencing, recovery and partition behavior. SQL major upgrades require separate qualification. See [HIP-0125](https://github.com/hanzoai/hips/blob/main/HIPs/hip-0125-consensus-plugin-placement-platform.md). This is the target integration contract, not a claim of shipped implementation.
