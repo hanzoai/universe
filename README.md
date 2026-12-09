@@ -80,3 +80,7 @@ Uses **Vitest** and **`@hanzo/browser`** (native CDP/ZAP automation):
 ## License
 
 Apache-2.0 — see [`LICENSE`](./LICENSE).
+
+## Hanzo Consensus architecture
+
+Universe is the canonical desired state for cloud and blockchain infrastructure. Bootstrap independent Quasar-backed coordination through Hanzo Consensus (planned extraction) and Kine before dependent Kubernetes and application services. CD owns Git-to-CR specs; Operator reconciles workloads; Ingress owns L4/L7 routing; Gateway is the stateless API trust boundary before Cloud. Replica counts alone do not establish HA: qualify SQL physical replication, KV persistence, S3 master/filer/volume durability, fencing, recovery and partition behavior. SQL major upgrades require separate qualification. See [HIP-0125](https://github.com/hanzoai/hips/blob/main/HIPs/hip-0125-consensus-plugin-placement-platform.md). This is the target integration contract, not a claim of shipped implementation.
