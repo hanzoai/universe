@@ -1,0 +1,71 @@
+# Profile: reseller
+# Composable white-label partner reseller cloud overlay (custom brand, 15% recurring affiliate, x402).
+# Compose with: helm template partner charts/hanzo-service -f profiles/ha.yaml -f profiles/reseller.yaml
+profile: reseller
+renderTarget: all
+namespace: hanzo
+
+capabilities:
+  reseller: true
+
+services:
+  reseller:
+    kind: Deployment
+    replicas: 2
+    binary: /usr/local/bin/hanzo-cloud
+    image:
+      repository: ghcr.io/hanzoai/cloud
+      tag: "1.801.613"
+    args:
+      - --listen=:8080
+      - --iam-issuer=https://id.partner.example
+    env:
+      CLOUD_BRAND: partner
+      CLOUD_IAM_ISSUER: https://id.partner.example
+      CLOUD_API_URL: https://api.partner.example
+      CLOUD_LISTEN: :8080
+      CLOUD_ZAP_LISTEN: 127.0.0.1:9653
+      CLOUD_SQL_DSN: sql://sql.hanzo.svc.cluster.local:9651/reseller
+      CLOUD_KV_ADDR: zap://kv.hanzo.svc.cluster.local:9653
+      CLOUD_S3_ZAP: zap://s3.hanzo.svc.cluster.local:18901
+      CLOUD_GIT_URL: http://git.hanzo.svc.cluster.local:3000
+      CLOUD_PLUGINS: iam,billing,commerce,marketplace,affiliate,referrals,authors,domain,compute,blueprint,deploy,payout,platform,s3,git,ai,agent,tasks,team,bot,code,base,flag
+      ADMIN_WL_TENANT_ORGS: partner
+      CLOUD_AFFILIATE_COMMISSION_PCT: "15"
+      CLOUD_AFFILIATE_RECURRING: "true"
+      CLOUD_MARKETPLACE_X402_ENABLED: "true"
+      IAM_DEV_BOOTSTRAP: "0"
+    envFrom:
+      - secretRef:
+          name: reseller-stripe-credentials
+          optional: true
+      - secretRef:
+          name: reseller-square-credentials
+          optional: true
+      - secretRef:
+          name: reseller-x402-credentials
+          optional: true
+    ports:
+      - name: http
+        containerPort: 8080
+    pdb:
+      enabled: true
+      minAvailable: 1
+    ingress:
+      enabled: true
+      className: hanzo
+      hosts:
+        - host: api.partner.example
+          paths:
+            - path: /v1
+              pathType: Prefix
+              portName: http
+    probes:
+      liveness:
+        enabled: true
+        path: /healthz
+        port: http
+      readiness:
+        enabled: true
+        path: /healthz
+        port: http

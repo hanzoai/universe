@@ -1,0 +1,111 @@
+# Profile: validator
+# Composable sovereign L1 validator & archive overlay (hanzod, luxd, zood, explorer, bridge).
+# Compose with: helm template chain charts/hanzo-service -f profiles/ha.yaml -f profiles/validator.yaml
+profile: validator
+renderTarget: all
+namespace: lux-mainnet
+
+capabilities:
+  validator: true
+
+services:
+  hanzod:
+    kind: StatefulSet
+    replicas: 5
+    namespace: hanzo-mainnet
+    binary: /usr/local/bin/hanzod
+    image:
+      repository: ghcr.io/hanzoai/node
+      tag: "v0.2.5"
+      digest: "sha256:e5d1ee0c01e21b7dadfb18333490c949fcf0b5e0e198ba5bbb32dd1dfa3d6368"
+    env:
+      HANZOD_NETWORK: mainnet
+      HANZOD_DATA_DIR: /data
+    ports:
+      - name: http
+        containerPort: 9630
+      - name: staking
+        containerPort: 9651
+    persistence:
+      enabled: true
+      mountPath: /data
+      size: 50Gi
+    pdb:
+      enabled: true
+      minAvailable: 4
+
+  luxd:
+    kind: StatefulSet
+    replicas: 1
+    namespace: lux-mainnet
+    binary: /usr/local/bin/luxd
+    image:
+      repository: ghcr.io/luxfi/node
+      tag: "1.37.9"
+      digest: "sha256:66d420cf74de5a2bc54741ea3f26280c25505794dde08c18d87203312aaa6adb"
+    env:
+      LUX_NETWORK_ID: "1"
+      LUX_DATA_DIR: /data
+    ports:
+      - name: http
+        containerPort: 9630
+      - name: staking
+        containerPort: 9651
+    persistence:
+      enabled: true
+      mountPath: /data
+      size: 100Gi
+
+  zood:
+    kind: StatefulSet
+    replicas: 5
+    namespace: zoo-mainnet
+    binary: /usr/local/bin/zood
+    image:
+      repository: ghcr.io/zooai/node
+      tag: "v0.1.6"
+      digest: "sha256:d54fd44a998c7e9ba4cd17be68ebbb4c4abdbe93ff66626f249a36980c7c6766"
+    env:
+      ZOO_DATA_DIR: /data
+    ports:
+      - name: http
+        containerPort: 9630
+      - name: staking
+        containerPort: 9651
+    persistence:
+      enabled: true
+      mountPath: /data
+      size: 20Gi
+    pdb:
+      enabled: true
+      minAvailable: 4
+
+  explorer:
+    kind: Deployment
+    replicas: 1
+    namespace: lux-mainnet
+    binary: /usr/local/bin/lux-explorer
+    image:
+      repository: ghcr.io/luxfi/explorer
+      tag: "1.5.59"
+      digest: "sha256:86bb800bffb3d576c920ab4360e78952a6e7b7d9ad9a3eadc60e216bc0addab3"
+    ports:
+      - name: http
+        containerPort: 4000
+    persistence:
+      enabled: true
+      mountPath: /data
+      size: 50Gi
+
+  bridge:
+    kind: Deployment
+    replicas: 1
+    namespace: lux-mainnet
+    binary: /usr/local/bin/lux-bridge
+    image:
+      repository: ghcr.io/luxfi/bridge
+      tag: "v1.2.9"
+      digest: "sha256:fcbb2562f11106a44618d61aa43596ad4ddf9ac57dfd363bd5af2780360603b8"
+    ports:
+      - name: http
+        containerPort: 8080
