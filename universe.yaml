@@ -9,6 +9,19 @@ edition: oss
 issuer: https://hanzo.ai
 api: https://api.hanzo.ai
 
+inventory: inventory.yaml
+releaseLock: releases.lock.yaml
+serviceChart: charts/hanzo-service
+profileOverlays:
+  local: profiles/local.yaml
+  sovereign: profiles/sovereign.yaml
+  ha: profiles/ha.yaml
+  distributed: profiles/distributed.yaml
+  mining: profiles/mining.yaml
+  proving: profiles/proving.yaml
+  validator: profiles/validator.yaml
+  reseller: profiles/reseller.yaml
+
 reconcile:
   endpoint: /v1/reconcile
   engine: hanzod

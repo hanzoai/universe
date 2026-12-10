@@ -1,0 +1,20 @@
+{{- $target := default "all" .Values.renderTarget -}}
+{{- if and (or (eq $target "native") (eq $target "all")) (gt (len .Values.services) 0) -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-systemd-units
+  namespace: {{ .Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: hanzo-universe
+    hanzo.ai/profile: {{ .Values.profile | default "default" }}
+    hanzo.ai/target: native-systemd
+data:
+  {{- range $name, $svc := .Values.services }}
+  {{- if ne $svc.enabled false }}
+  {{- $ctx := dict "root" $ "name" $name "svc" $svc }}
+  hanzo-{{ $name }}.service: |
+    {{- include "hanzo-service.systemdUnit" $ctx | nindent 4 }}
+  {{- end }}
+  {{- end }}
+{{- end }}

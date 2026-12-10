@@ -1,0 +1,113 @@
+# Profile: distributed
+# Composable multi-region / LAN-mesh distributed overlay (adds datastore, flow, post, visor, edge-tunnel).
+# Compose with: helm template fleet charts/hanzo-service -f profiles/ha.yaml -f profiles/distributed.yaml
+profile: distributed
+renderTarget: all
+namespace: hanzo
+
+capabilities:
+  distributed: true
+
+services:
+  datastore:
+    kind: StatefulSet
+    replicas: 2
+    binary: /usr/bin/clickhouse-server
+    image:
+      repository: ghcr.io/hanzoai/datastore-26.2
+      tag: "26.2.7"
+      digest: "sha256:00a0dcf611f442b96ca2a79cab01c273ec04d22733eb43513ca10af381c9460e"
+    ports:
+      - name: http
+        containerPort: 8123
+      - name: native
+        containerPort: 9000
+    persistence:
+      enabled: true
+      mountPath: /var/lib/clickhouse
+      size: 100Gi
+    pdb:
+      enabled: true
+      minAvailable: 1
+    probes:
+      liveness:
+        enabled: true
+        path: /ping
+        port: http
+      readiness:
+        enabled: true
+        path: /ping
+        port: http
+
+  flow:
+    kind: Deployment
+    replicas: 2
+    binary: /usr/local/bin/hanzo-flow
+    image:
+      repository: ghcr.io/hanzoai/flow
+      tag: "1.8.16"
+      digest: "sha256:076627aaa6ce42668955d90e7c856152aa87b50b68abab42d926e252e0b79bbb"
+    ports:
+      - name: http
+        containerPort: 3000
+    persistence:
+      enabled: true
+      mountPath: /data
+      size: 10Gi
+    pdb:
+      enabled: true
+      minAvailable: 1
+
+  post:
+    kind: Deployment
+    replicas: 2
+    binary: /usr/local/bin/hanzo-post
+    image:
+      repository: ghcr.io/hanzoai/post
+      tag: "2.0.0"
+      digest: "sha256:2498a9023aee58cb80880248bb416c74112cbb017ac77ed7aba204c861b1e5a6"
+    ports:
+      - name: http
+        containerPort: 3000
+    pdb:
+      enabled: true
+      minAvailable: 1
+
+  visor:
+    kind: Deployment
+    replicas: 2
+    binary: /usr/local/bin/hanzo-visor
+    image:
+      repository: ghcr.io/hanzoai/visor
+      tag: "1.108.53"
+      digest: "sha256:f8f8f5cd1d84abdc5fbfcde25dd54863f46cbe192f7f316258daf8f844bf6a15"
+    ports:
+      - name: http
+        containerPort: 8080
+    pdb:
+      enabled: true
+      minAvailable: 1
+
+  edge-tunnel:
+    kind: Deployment
+    replicas: 2
+    binary: /usr/local/bin/cloudflared
+    image:
+      repository: docker.io/cloudflare/cloudflared
+      tag: "2025.8.1"
+      digest: "sha256:f2cd7be5f497bd065046c7801191cfb4eafdcac3e606c175d97f630a47769006"
+    args:
+      - tunnel
+      - --no-autoupdate
+      - --metrics=0.0.0.0:20241
+      - run
+    envFrom:
+      - secretRef:
+          name: edge-tunnel-credentials
+          optional: true
+    ports:
+      - name: metrics
+        containerPort: 20241
+    pdb:
+      enabled: true
+      minAvailable: 1

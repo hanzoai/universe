@@ -1,0 +1,97 @@
+# Profile: mining
+# Composable GPU compute & AI inference mining capability overlay (engine, zen-router, kai).
+# Compose with: helm template gpu charts/hanzo-service -f profiles/ha.yaml -f profiles/mining.yaml
+profile: mining
+renderTarget: all
+namespace: hanzo
+
+capabilities:
+  gpu: true
+
+services:
+  engine:
+    kind: Deployment
+    replicas: 2
+    binary: /usr/local/bin/hanzo-engine
+    image:
+      repository: ghcr.io/hanzoai/engine
+      tag: "1.6.16"
+    env:
+      ENGINE_LISTEN: :4100
+      ENGINE_OPENAI_LISTEN: :1234
+      ENGINE_BACKEND: auto
+    ports:
+      - name: http
+        containerPort: 4100
+      - name: api
+        containerPort: 1234
+    nodeSelector:
+      hanzo.ai/gpu: "true"
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+    probes:
+      liveness:
+        enabled: true
+        path: /healthz
+        port: http
+      readiness:
+        enabled: true
+        path: /healthz
+        port: http
+
+  zen-router:
+    kind: Deployment
+    replicas: 2
+    binary: /usr/local/bin/hanzo-router
+    image:
+      repository: ghcr.io/hanzoai/zen
+      tag: "1.5.6"
+    env:
+      ZEN_LISTEN: :4101
+      ZEN_POOL_LISTEN: :1235
+      ZEN_ENGINE_UPSTREAM: http://engine.hanzo.svc.cluster.local:4100
+    ports:
+      - name: http
+        containerPort: 4101
+      - name: pool
+        containerPort: 1235
+    pdb:
+      enabled: true
+      minAvailable: 1
+    probes:
+      liveness:
+        enabled: true
+        path: /healthz
+        port: http
+      readiness:
+        enabled: true
+        path: /healthz
+        port: http
+
+  kai:
+    kind: Deployment
+    replicas: 2
+    binary: /usr/local/bin/hanzo-kai
+    image:
+      repository: ghcr.io/hanzoai/kai
+      tag: "1.0.0"
+    env:
+      KAI_LISTEN: :8082
+      KAI_ROUTER_URL: http://zen-router.hanzo.svc.cluster.local:4101
+    ports:
+      - name: http
+        containerPort: 8082
+    pdb:
+      enabled: true
+      minAvailable: 1
+    probes:
+      liveness:
+        enabled: true
+        path: /healthz
+        port: http
+      readiness:
+        enabled: true
+        path: /healthz
+        port: http

@@ -38,14 +38,24 @@ e2e:
 
 lint:
 	@for f in scripts/*.sh; do bash -n "$$f"; done
-	@python3 -c 'import glob, yaml; [list(yaml.safe_load_all(open(f))) for f in ["universe.yaml", "hanzo.yml", "charts/app/Chart.yaml", "charts/app/values.yaml"] + sorted(glob.glob("values/*/*.yaml"))]; print("yaml ok")'
-	@! grep -rnE "hanzo[-]inc/|s[k]-[A-Za-z0-9]{20,}|gh[po]_[A-Za-z0-9]{20,}|[:]latest|[-]zap|[Pp]lay[w]right" universe.yaml Makefile hanzo.yml scripts charts values e2e/tests e2e/package.json README.md
+	@python3 -c 'import glob, yaml; [list(yaml.safe_load_all(open(f))) for f in ["universe.yaml", "inventory.yaml", "releases.lock.yaml", "hanzo.yml", "charts/app/Chart.yaml", "charts/app/values.yaml", "charts/hanzo-service/Chart.yaml", "charts/hanzo-service/values.yaml"] + sorted(glob.glob("values/*/*.yaml")) + sorted(glob.glob("profiles/*.yaml"))]; print("yaml ok")'
+	@! grep -rnE "hanzo[-]inc/|s[k]-[A-Za-z0-9]{20,}|gh[po]_[A-Za-z0-9]{20,}|[:]latest|[-]zap|[Pp]lay[w]right" universe.yaml inventory.yaml releases.lock.yaml Makefile hanzo.yml scripts charts values profiles e2e/tests e2e/package.json README.md
 	@echo "lint ok"
 
 helm-check:
 	helm lint charts/app
+	helm lint charts/hanzo-service
 	@for f in values/local/*.yaml values/ha/*.yaml; do \
 		rel=$$(basename "$$f" .yaml); \
 		helm template "$$rel" charts/app -f "$$f" >/dev/null; \
 		echo "  helm template ok: $$f"; \
 	done
+	@for f in profiles/*.yaml; do \
+		rel=$$(basename "$$f" .yaml); \
+		helm template "$$rel" charts/hanzo-service -f "$$f" >/dev/null; \
+		helm template "$$rel" charts/hanzo-service -f "$$f" --set renderTarget=kubernetes >/dev/null; \
+		helm template "$$rel" charts/hanzo-service -f "$$f" --set renderTarget=native >/dev/null; \
+		echo "  helm template ok (all/k8s/native): $$f"; \
+	done
+	@helm template composed charts/hanzo-service -f profiles/ha.yaml -f profiles/distributed.yaml -f profiles/mining.yaml -f profiles/proving.yaml -f profiles/validator.yaml -f profiles/reseller.yaml >/dev/null
+	@echo "  helm template ok: composed (ha+distributed+mining+proving+validator+reseller)"

@@ -1,0 +1,34 @@
+# renderTarget controls which manifest targets are emitted from the same service definitions:
+#   kubernetes -> Deployment/StatefulSet, Service, ConfigMap, Ingress, PDB
+#   native     -> systemd .service units + compose.yml (in ConfigMap bundles for GitOps/CLI extraction)
+#   all        -> both kubernetes and native manifests
+renderTarget: all
+
+profile: local
+namespace: hanzo
+
+# Composable capability flags merged across profiles/*.yaml overlays.
+capabilities:
+  storage: sqlite
+  ha: false
+  distributed: false
+  gpu: false
+  proving: false
+  validator: false
+  reseller: false
+
+defaults:
+  pullPolicy: IfNotPresent
+  ingressClassName: hanzo
+  nativeUser: hanzo
+  nativeDataRoot: /var/lib/hanzo
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+
+# Map of serviceName -> service spec. Composable profiles merge into this map.
+services: {}

@@ -1,0 +1,335 @@
+apiVersion: hanzo.ai/v1
+kind: ServiceInventory
+metadata:
+  name: hanzo-universe-inventory
+  releaseLock: releases.lock.yaml
+  chart: charts/hanzo-service
+
+# Canonical service inventory shared by native (systemd/compose) and Kubernetes
+# deployments across all 8 composable profiles:
+#   local, sovereign, ha, distributed, mining, proving, validator, reseller
+services:
+  - name: cloud
+    tier: core
+    kind: Deployment
+    releaseKey: cloud
+    repo: github.com/hanzoai/cloud
+    binary: hanzo-cloud
+    ports:
+      - name: http
+        port: 8080
+    zapPort: 9653
+    healthz: /healthz
+    profiles: [local, sovereign, ha, distributed]
+    description: Unified Hanzo Cloud API & IAM/Billing/Commerce/AI/Agent/Base control plane.
+
+  - name: hanzod
+    tier: core
+    kind: StatefulSet
+    releaseKey: hanzod
+    repo: github.com/hanzoai/node
+    binary: hanzod
+    ports:
+      - name: http
+        port: 3690
+      - name: p2p
+        port: 3691
+      - name: consensus
+        port: 2379
+    healthz: /healthz
+    profiles: [local, sovereign, ha, distributed, validator]
+    description: Unified Hanzo node daemon (Quasar consensus, Kine adapter, local engine, TEE).
+
+  - name: operator
+    tier: core
+    kind: Deployment
+    releaseKey: operator
+    repo: github.com/hanzoai/operator
+    binary: hanzo-operator
+    ports:
+      - name: metrics
+        port: 8080
+    healthz: /healthz
+    profiles: [sovereign, ha, distributed]
+    description: Declarative Kubernetes & HelmRelease reconciliation operator.
+
+  - name: sql
+    tier: data
+    kind: StatefulSet
+    releaseKey: sql
+    repo: github.com/hanzoai/sql
+    binary: sqld
+    ports:
+      - name: pg
+        port: 5432
+    zapPort: 9651
+    profiles: [sovereign, ha, distributed]
+    description: Hanzo SQL (PostgreSQL with native ZAP FDW and physical replication).
+
+  - name: kv
+    tier: data
+    kind: StatefulSet
+    releaseKey: kv
+    repo: github.com/hanzoai/kv
+    binary: kv-server
+    ports:
+      - name: kv
+        port: 6379
+    zapPort: 9653
+    profiles: [sovereign, ha, distributed]
+    description: Hanzo KV (Valkey/Redis-compatible store with native ZAP module).
+
+  - name: s3
+    tier: data
+    kind: StatefulSet
+    releaseKey: s3
+    repo: github.com/hanzoai/s3
+    binary: hanzo-s3
+    ports:
+      - name: http
+        port: 8333
+      - name: master
+        port: 9333
+      - name: filer
+        port: 8888
+    zapPort: 18901
+    profiles: [sovereign, ha, distributed]
+    description: Hanzo S3 distributed object storage with master/filer/volume durability.
+
+  - name: git
+    tier: data
+    kind: StatefulSet
+    releaseKey: git
+    repo: github.com/hanzoai/git
+    binary: hanzo-git
+    ports:
+      - name: http
+        port: 3000
+      - name: ssh
+        port: 2222
+    healthz: /v1/version
+    profiles: [sovereign, ha, distributed]
+    description: Sovereign Hanzo Git forge and native CI/CD source authority.
+
+  - name: ingress
+    tier: edge
+    kind: Deployment
+    releaseKey: ingress
+    repo: github.com/hanzoai/ingress
+    binary: hanzo-ingress
+    ports:
+      - name: http
+        port: 8080
+      - name: https
+        port: 8443
+    healthz: /healthz
+    profiles: [sovereign, ha, distributed]
+    description: L4/L7 edge router, TLS termination, and S3 static site gateway (replaces nginx & ha-proxy).
+
+  - name: cd
+    tier: ops
+    kind: Deployment
+    releaseKey: cd
+    repo: github.com/hanzoai/cd
+    binary: hanzocd
+    ports:
+      - name: http
+        port: 8080
+    healthz: /healthz
+    profiles: [ha, distributed]
+    description: GitOps continuous delivery controller reconciling Universe specs.
+
+  - name: datastore
+    tier: data
+    kind: StatefulSet
+    releaseKey: datastore
+    repo: github.com/hanzoai/datastore
+    binary: clickhouse-server
+    ports:
+      - name: http
+        port: 8123
+      - name: native
+        port: 9000
+    healthz: /ping
+    profiles: [distributed]
+    description: Analytical columnar datastore for telemetry, billing metering, and insights.
+
+  - name: flow
+    tier: ops
+    kind: Deployment
+    releaseKey: flow
+    repo: github.com/hanzoai/flow
+    binary: hanzo-flow
+    ports:
+      - name: http
+        port: 3000
+    healthz: /api/v1/ping
+    profiles: [distributed]
+    description: Agentic workflow orchestration engine.
+
+  - name: post
+    tier: ops
+    kind: Deployment
+    releaseKey: post
+    repo: github.com/hanzoai/post
+    binary: hanzo-post
+    ports:
+      - name: http
+        port: 3000
+    healthz: /healthz
+    profiles: [distributed]
+    description: Multi-channel publishing and CMS distribution service.
+
+  - name: visor
+    tier: ops
+    kind: Deployment
+    releaseKey: visor
+    repo: github.com/hanzoai/visor
+    binary: hanzo-visor
+    ports:
+      - name: http
+        port: 8080
+    healthz: /healthz
+    profiles: [distributed]
+    description: Isolated sandbox and compute workload supervisor.
+
+  - name: edge-tunnel
+    tier: edge
+    kind: Deployment
+    releaseKey: edge-tunnel
+    repo: github.com/cloudflare/cloudflared
+    binary: cloudflared
+    ports:
+      - name: metrics
+        port: 20241
+    healthz: /ready
+    profiles: [distributed]
+    description: Zero-trust edge tunnel daemon bridging public edge to hanzo-ingress.
+
+  - name: engine
+    tier: ai
+    kind: Deployment
+    releaseKey: engine
+    repo: github.com/hanzoai/engine
+    binary: hanzo-engine
+    ports:
+      - name: http
+        port: 4100
+      - name: api
+        port: 1234
+    healthz: /healthz
+    profiles: [mining]
+    description: Local/distributed GPU inference engine (CUDA/ROCm/Metal) for Zen/Qwen models.
+
+  - name: zen-router
+    tier: ai
+    kind: Deployment
+    releaseKey: zen-router
+    repo: github.com/hanzoai/zen
+    binary: hanzo-router
+    ports:
+      - name: http
+        port: 4101
+      - name: pool
+        port: 1235
+    healthz: /healthz
+    profiles: [mining]
+    description: GPU model pool load balancer and inference router across LAN/cloud compute nodes.
+
+  - name: kai
+    tier: ai
+    kind: Deployment
+    releaseKey: kai
+    repo: github.com/hanzoai/kai
+    binary: hanzo-kai
+    ports:
+      - name: http
+        port: 8082
+    healthz: /healthz
+    profiles: [mining]
+    description: Structured decision engine serving /v1/decisions.
+
+  - name: mpc
+    tier: proving
+    kind: StatefulSet
+    releaseKey: mpc
+    repo: github.com/luxfi/mpc
+    binary: lux-mpc
+    ports:
+      - name: http
+        port: 8080
+      - name: p2p
+        port: 9000
+    healthz: /healthz
+    profiles: [proving, validator]
+    description: Threshold MPC signing and ZK/FHE proving quorum node.
+
+  - name: luxd
+    tier: chain
+    kind: StatefulSet
+    releaseKey: luxd
+    repo: github.com/luxfi/node
+    binary: luxd
+    ports:
+      - name: http
+        port: 9630
+      - name: staking
+        port: 9651
+    healthz: /ext/health
+    profiles: [validator]
+    description: Lux sovereign L1/C-Chain validator and archive node.
+
+  - name: zood
+    tier: chain
+    kind: StatefulSet
+    releaseKey: zood
+    repo: github.com/zooai/node
+    binary: zood
+    ports:
+      - name: http
+        port: 9630
+      - name: staking
+        port: 9651
+    healthz: /ext/health
+    profiles: [validator]
+    description: Zoo network validator node.
+
+  - name: explorer
+    tier: chain
+    kind: Deployment
+    releaseKey: explorer
+    repo: github.com/luxfi/explorer
+    binary: lux-explorer
+    ports:
+      - name: http
+        port: 4000
+    healthz: /healthz
+    profiles: [validator]
+    description: Multi-chain block explorer indexer and API.
+
+  - name: bridge
+    tier: chain
+    kind: Deployment
+    releaseKey: bridge
+    repo: github.com/luxfi/bridge
+    binary: lux-bridge
+    ports:
+      - name: http
+        port: 8080
+    healthz: /healthz
+    profiles: [validator]
+    description: Cross-chain Warp/Teleport bridge service.
+
+  - name: reseller
+    tier: reseller
+    kind: Deployment
+    releaseKey: cloud
+    repo: github.com/hanzoai/cloud
+    binary: hanzo-cloud
+    ports:
+      - name: http
+        port: 8080
+    zapPort: 9653
+    healthz: /healthz
+    profiles: [reseller]
+    description: White-label multi-tenant partner reseller cloud overlay (15% affiliate, x402, Stripe/Square).

@@ -54,6 +54,27 @@ Every deployment includes the complete commercial launch & resell plugin suite (
    helm upgrade --install reseller charts/app -n hanzo -f values/ha/reseller.yaml
    ```
 
+## Consolidated Architecture (Inventory, Release Lock, Composable Profiles)
+
+All deployments (native `systemd` / `compose.yml` and Kubernetes) are driven from one unified contract:
+
+- **Canonical Service Inventory**: [`inventory.yaml`](./inventory.yaml)
+- **Immutable Release Lockfile**: [`releases.lock.yaml`](./releases.lock.yaml) (semver tags + verified `@sha256` digests)
+- **Reusable Dual-Target Helm Chart**: [`charts/hanzo-service`](./charts/hanzo-service) (`renderTarget=kubernetes|native|all`)
+- **Composable Capability Overlays** (`profiles/*.yaml`): `local`, `sovereign`, `ha`, `distributed`, `mining`, `proving`, `validator`, `reseller`
+
+```bash
+# Render any single profile (Kubernetes + systemd units + compose.yml)
+helm template ha charts/hanzo-service -f profiles/ha.yaml
+
+# Compose multiple capability overlays cleanly
+helm template prod charts/hanzo-service \
+  -f profiles/ha.yaml \
+  -f profiles/distributed.yaml \
+  -f profiles/validator.yaml \
+  -f profiles/reseller.yaml
+```
+
 ## Helm Validation
 
 A single self-contained chart (`charts/app`) drives every profile overlay under `values/local/` and `values/ha/`:

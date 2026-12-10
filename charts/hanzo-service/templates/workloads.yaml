@@ -1,0 +1,239 @@
+{{- $target := default "all" .Values.renderTarget -}}
+{{- if or (eq $target "kubernetes") (eq $target "all") -}}
+{{- range $name, $svc := .Values.services }}
+{{- if ne $svc.enabled false }}
+{{- $kind := default "Deployment" $svc.kind }}
+{{- $replicas := default 1 $svc.replicas }}
+{{- $ctx := dict "root" $ "name" $name "svc" $svc }}
+---
+apiVersion: apps/v1
+kind: {{ $kind }}
+metadata:
+  name: {{ $name }}
+  namespace: {{ default $.Values.namespace $svc.namespace }}
+  labels:
+    {{- include "hanzo-service.labels" $ctx | nindent 4 }}
+spec:
+  {{- if eq $kind "StatefulSet" }}
+  serviceName: {{ $name }}
+  {{- end }}
+  replicas: {{ $replicas }}
+  selector:
+    matchLabels:
+      {{- include "hanzo-service.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "hanzo-service.selectorLabels" $ctx | nindent 8 }}
+        {{- with $svc.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with $svc.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- if $svc.serviceAccountName }}
+      serviceAccountName: {{ $svc.serviceAccountName }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "hanzo-service.imageRef" $svc.image | quote }}
+          imagePullPolicy: {{ default $.Values.defaults.pullPolicy ($svc.image).pullPolicy }}
+          {{- with $svc.command }}
+          command:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $svc.args }}
+          args:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if or $svc.ports ($svc.zap).enabled }}
+          ports:
+            {{- range $svc.ports }}
+            - name: {{ .name }}
+              containerPort: {{ .containerPort }}
+              protocol: {{ default "TCP" .protocol }}
+            {{- end }}
+            {{- if ($svc.zap).enabled }}
+            - name: zap
+              containerPort: {{ $svc.zap.port }}
+              protocol: TCP
+            {{- end }}
+          {{- end }}
+          {{- if $svc.env }}
+          env:
+            {{- range $k, $v := $svc.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- end }}
+          {{- with $svc.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if and $svc.probes ($svc.probes.liveness) ($svc.probes.liveness.enabled) }}
+          livenessProbe:
+            {{- if $svc.probes.liveness.tcpSocket }}
+            tcpSocket:
+              port: {{ $svc.probes.liveness.port }}
+            {{- else }}
+            httpGet:
+              path: {{ default "/healthz" $svc.probes.liveness.path }}
+              port: {{ default "http" $svc.probes.liveness.port }}
+            {{- end }}
+            initialDelaySeconds: {{ default 10 $svc.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ default 15 $svc.probes.liveness.periodSeconds }}
+          {{- end }}
+          {{- if and $svc.probes ($svc.probes.readiness) ($svc.probes.readiness.enabled) }}
+          readinessProbe:
+            {{- if $svc.probes.readiness.tcpSocket }}
+            tcpSocket:
+              port: {{ $svc.probes.readiness.port }}
+            {{- else }}
+            httpGet:
+              path: {{ default "/healthz" $svc.probes.readiness.path }}
+              port: {{ default "http" $svc.probes.readiness.port }}
+            {{- end }}
+            initialDelaySeconds: {{ default 5 $svc.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ default 10 $svc.probes.readiness.periodSeconds }}
+          {{- end }}
+          {{- if or ($svc.persistence).enabled (and $svc.configFiles (gt (len $svc.configFiles) 0)) }}
+          volumeMounts:
+            {{- if ($svc.persistence).enabled }}
+            - name: data
+              mountPath: {{ default "/data" $svc.persistence.mountPath }}
+            {{- end }}
+            {{- if and $svc.configFiles (gt (len $svc.configFiles) 0) }}
+            - name: config
+              mountPath: {{ default "/etc/hanzo" $svc.configMountPath }}
+              readOnly: true
+            {{- end }}
+          {{- end }}
+          resources:
+            {{- toYaml (default $.Values.defaults.resources $svc.resources) | nindent 12 }}
+      {{- if or (and $svc.configFiles (gt (len $svc.configFiles) 0)) (and ($svc.persistence).enabled (eq $kind "Deployment")) }}
+      volumes:
+        {{- if and $svc.configFiles (gt (len $svc.configFiles) 0) }}
+        - name: config
+          configMap:
+            name: {{ $name }}-config
+        {{- end }}
+        {{- if and ($svc.persistence).enabled (eq $kind "Deployment") }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+      {{- end }}
+      {{- with $svc.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $svc.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $svc.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if and (eq $kind "StatefulSet") ($svc.persistence).enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          {{- toYaml (default (list "ReadWriteOnce") $svc.persistence.accessModes) | nindent 10 }}
+        {{- if $svc.persistence.storageClassName }}
+        storageClassName: {{ $svc.persistence.storageClassName }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ default "10Gi" $svc.persistence.size }}
+  {{- end }}
+{{- if ne (($svc.service).enabled) false }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ default $.Values.namespace $svc.namespace }}
+  labels:
+    {{- include "hanzo-service.labels" $ctx | nindent 4 }}
+spec:
+  type: {{ default "ClusterIP" ($svc.service).type }}
+  selector:
+    {{- include "hanzo-service.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    {{- range $svc.ports }}
+    - name: {{ .name }}
+      port: {{ default .containerPort .servicePort }}
+      targetPort: {{ .name }}
+      protocol: {{ default "TCP" .protocol }}
+    {{- end }}
+    {{- if ($svc.zap).enabled }}
+    - name: zap
+      port: {{ $svc.zap.port }}
+      targetPort: zap
+      protocol: TCP
+    {{- end }}
+{{- end }}
+{{- if and $svc.configFiles (gt (len $svc.configFiles) 0) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-config
+  namespace: {{ default $.Values.namespace $svc.namespace }}
+  labels:
+    {{- include "hanzo-service.labels" $ctx | nindent 4 }}
+data:
+  {{- range $k, $v := $svc.configFiles }}
+  {{ $k }}: |-
+    {{- $v | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- if ($svc.ingress).enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  namespace: {{ default $.Values.namespace $svc.namespace }}
+  labels:
+    {{- include "hanzo-service.labels" $ctx | nindent 4 }}
+spec:
+  ingressClassName: {{ default $.Values.defaults.ingressClassName $svc.ingress.className }}
+  rules:
+    {{- range $svc.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ default "Prefix" .pathType }}
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: {{ default "http" .portName }}
+          {{- end }}
+    {{- end }}
+{{- end }}
+{{- if and ($svc.pdb).enabled (gt (int $replicas) 1) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ default $.Values.namespace $svc.namespace }}
+  labels:
+    {{- include "hanzo-service.labels" $ctx | nindent 4 }}
+spec:
+  minAvailable: {{ default 1 $svc.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "hanzo-service.selectorLabels" $ctx | nindent 6 }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
