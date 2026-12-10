@@ -1,0 +1,84 @@
+# Profile: local
+# Dockerless sovereign developer stack with embedded SQLite, native ZAP plugins, and local hanzod.
+profile: local
+renderTarget: all
+namespace: hanzo
+
+capabilities:
+  storage: sqlite
+  ha: false
+
+services:
+  cloud:
+    kind: Deployment
+    replicas: 1
+    binary: /usr/local/bin/hanzo-cloud
+    image:
+      repository: ghcr.io/hanzoai/cloud
+      tag: "1.801.613"
+    args:
+      - --listen=:8080
+      - --data-dir=/data
+      - --iam-issuer=https://hanzo.ai
+    env:
+      CLOUD_BRAND: hanzo
+      CLOUD_DATA_DIR: /data
+      CLOUD_STORAGE_ENGINE: sqlite
+      CLOUD_IAM_ISSUER: https://hanzo.ai
+      CLOUD_API_URL: https://api.hanzo.ai
+      CLOUD_LISTEN: :8080
+      CLOUD_ZAP_LISTEN: 127.0.0.1:9653
+      CLOUD_PLUGINS: iam,billing,commerce,marketplace,affiliate,referrals,authors,domain,compute,blueprint,deploy,payout,platform,s3,git,ai,agent,tasks,team,bot,code,base,flag
+      ADMIN_WL_TENANT_ORGS: hanzo
+      IAM_DEV_BOOTSTRAP: "1"
+    ports:
+      - name: http
+        containerPort: 8080
+    zap:
+      enabled: true
+      port: 9653
+    persistence:
+      enabled: true
+      mountPath: /data
+      size: 5Gi
+    probes:
+      liveness:
+        enabled: true
+        path: /healthz
+        port: http
+      readiness:
+        enabled: true
+        path: /healthz
+        port: http
+
+  hanzod:
+    kind: StatefulSet
+    replicas: 1
+    binary: /usr/local/bin/hanzod
+    image:
+      repository: ghcr.io/hanzoai/node
+      tag: "v0.2.5"
+      digest: "sha256:e5d1ee0c01e21b7dadfb18333490c949fcf0b5e0e198ba5bbb32dd1dfa3d6368"
+    args:
+      - --listen=127.0.0.1:3690
+      - --data-dir=/data
+    env:
+      HANZOD_MODE: local
+    ports:
+      - name: http
+        containerPort: 3690
+      - name: p2p
+        containerPort: 3691
+    persistence:
+      enabled: true
+      mountPath: /data
+      size: 10Gi
+    probes:
+      liveness:
+        enabled: true
+        path: /healthz
+        port: http
+      readiness:
+        enabled: true
+        path: /healthz
+        port: http

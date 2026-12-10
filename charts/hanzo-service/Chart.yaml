@@ -1,0 +1,19 @@
+apiVersion: v2
+name: hanzo-service
+description: Canonical reusable Hanzo Universe chart generating both Kubernetes and native (systemd + compose) manifests from unified service definitions.
+type: application
+version: 0.2.0
+appVersion: "1.0.0"
+home: https://github.com/hanzoai/universe
+sources:
+  - https://github.com/hanzoai/universe
+maintainers:
+  - name: Hanzo AI
+    url: https://hanzo.ai
+keywords:
+  - hanzo
+  - universe
+  - zap
+  - systemd
+  - compose
+  - kubernetes

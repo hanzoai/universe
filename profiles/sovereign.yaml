@@ -1,0 +1,235 @@
+# Profile: sovereign
+# Single-node self-hosted sovereign production stack (native SQL, KV, S3, Git, Cloud, Ingress, Operator, hanzod).
+profile: sovereign
+renderTarget: all
+namespace: hanzo
+
+capabilities:
+  storage: zap
+  ha: false
+
+services:
+  operator:
+    kind: Deployment
+    replicas: 1
+    binary: /usr/local/bin/hanzo-operator
+    image:
+      repository: ghcr.io/hanzoai/operator
+      tag: "1.0.32"
+    ports:
+      - name: http
+        containerPort: 8080
+    probes:
+      liveness:
+        enabled: true
+        path: /healthz
+        port: http
+      readiness:
+        enabled: true
+        path: /healthz
+        port: http
+
+  sql:
+    kind: StatefulSet
+    replicas: 1
+    binary: /usr/local/bin/sqld
+    image:
+      repository: ghcr.io/hanzoai/sql
+      tag: "18"
+      digest: "sha256:3d3c31e7fcb56dc3eef3af09e27b808fce6dd57a1d7c4dc79aad9cea185d7779"
+    env:
+      PGDATA: /data/pgdata
+      SQL_USER: hanzo
+      SQL_DB: cloud
+    envFrom:
+      - secretRef:
+          name: sql-credentials
+          optional: true
+    ports:
+      - name: pg
+        containerPort: 5432
+    zap:
+      enabled: true
+      port: 9651
+    persistence:
+      enabled: true
+      mountPath: /data
+      size: 50Gi
+    probes:
+      liveness:
+        enabled: true
+        tcpSocket: true
+        port: zap
+      readiness:
+        enabled: true
+        tcpSocket: true
+        port: zap
+
+  kv:
+    kind: StatefulSet
+    replicas: 1
+    binary: /usr/local/bin/kv-server
+    image:
+      repository: ghcr.io/hanzoai/kv
+      tag: "9.1.0"
+      digest: "sha256:a38a1c35486ba230b31de001b348403a46e6f69ff57bc8f486b70dec007fda67"
+    args:
+      - /etc/hanzo/kv.conf
+    env:
+      KV_ZAP_PORT: "9653"
+    ports:
+      - name: kv
+        containerPort: 6379
+    zap:
+      enabled: true
+      port: 9653
+    configFiles:
+      kv.conf: |
+        bind 0.0.0.0
+        port 6379
+        dir /data
+        appendonly yes
+        loadmodule /usr/lib/kv/modules/zap.so PORT 9653
+    persistence:
+      enabled: true
+      mountPath: /data
+      size: 20Gi
+    probes:
+      liveness:
+        enabled: true
+        tcpSocket: true
+        port: zap
+      readiness:
+        enabled: true
+        tcpSocket: true
+        port: zap
+
+  s3:
+    kind: StatefulSet
+    replicas: 1
+    binary: /usr/local/bin/hanzo-s3
+    image:
+      repository: ghcr.io/hanzoai/s3
+      tag: "1.0.41"
+    args:
+      - server
+      - -dir=/data
+      - -s3
+      - -s3.port=8333
+      - -s3.zap.port=18901
+    env:
+      S3_ZAP_PORT: "18901"
+    ports:
+      - name: http
+        containerPort: 8333
+    zap:
+      enabled: true
+      port: 18901
+    persistence:
+      enabled: true
+      mountPath: /data
+      size: 100Gi
+    probes:
+      liveness:
+        enabled: true
+        tcpSocket: true
+        port: zap
+      readiness:
+        enabled: true
+        tcpSocket: true
+        port: zap
+
+  git:
+    kind: StatefulSet
+    replicas: 1
+    binary: /usr/local/bin/hanzo-git
+    image:
+      repository: ghcr.io/hanzoai/git
+      tag: "1.28.3"
+      digest: "sha256:073225668e102d803fad7c54f04157f4be24e3fdc3336008127ea8afa62ad322"
+    env:
+      FORGE_DATA_DIR: /data
+      FORGE_SQL_DSN: sql://sql.hanzo.svc.cluster.local:9651/git
+      FORGE_KV_ADDR: zap://kv.hanzo.svc.cluster.local:9653
+      FORGE_S3_ZAP: zap://s3.hanzo.svc.cluster.local:18901
+      FORGE_IAM_ISSUER: https://hanzo.ai
+    ports:
+      - name: http
+        containerPort: 3000
+      - name: ssh
+        containerPort: 2222
+    persistence:
+      enabled: true
+      mountPath: /data
+      size: 50Gi
+    probes:
+      liveness:
+        enabled: true
+        path: /v1/version
+        port: http
+      readiness:
+        enabled: true
+        path: /v1/version
+        port: http
+
+  cloud:
+    kind: Deployment
+    replicas: 1
+    binary: /usr/local/bin/hanzo-cloud
+    image:
+      repository: ghcr.io/hanzoai/cloud
+      tag: "1.801.613"
+    args:
+      - --listen=:8080
+      - --iam-issuer=https://hanzo.ai
+    env:
+      CLOUD_BRAND: hanzo
+      CLOUD_IAM_ISSUER: https://hanzo.ai
+      CLOUD_API_URL: https://api.hanzo.ai
+      CLOUD_LISTEN: :8080
+      CLOUD_SQL_DSN: sql://sql.hanzo.svc.cluster.local:9651/cloud
+      CLOUD_KV_ADDR: zap://kv.hanzo.svc.cluster.local:9653
+      CLOUD_S3_ZAP: zap://s3.hanzo.svc.cluster.local:18901
+      CLOUD_GIT_URL: http://git.hanzo.svc.cluster.local:3000
+      IAM_DEV_BOOTSTRAP: "0"
+    ports:
+      - name: http
+        containerPort: 8080
+    probes:
+      liveness:
+        enabled: true
+        path: /healthz
+        port: http
+      readiness:
+        enabled: true
+        path: /healthz
+        port: http
+
+  ingress:
+    kind: Deployment
+    replicas: 1
+    binary: /usr/local/bin/hanzo-ingress
+    image:
+      repository: ghcr.io/hanzoai/ingress
+      tag: "1.10.21"
+      digest: "sha256:1a521cca7917ee654bb35168b67031f11aa17a707b0290c57b882ea7f552a2f9"
+    env:
+      INGRESS_S3_ZAP: zap://s3.hanzo.svc.cluster.local:18901
+      INGRESS_CLOUD_UPSTREAM: http://cloud.hanzo.svc.cluster.local:8080
+      INGRESS_IAM_ISSUER: https://hanzo.ai
+    ports:
+      - name: http
+        containerPort: 8080
+      - name: https
+        containerPort: 8443
+    service:
+      type: LoadBalancer
+    probes:
+      liveness:
+        enabled: true
+        path: /healthz
+        port: http
+      readiness:
+        enabled: true
+        path: /healthz
+        port: http

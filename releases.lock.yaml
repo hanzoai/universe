@@ -1,0 +1,184 @@
+apiVersion: hanzo.ai/v1
+kind: ReleaseLock
+metadata:
+  name: hanzo-universe-releases
+  generatedAt: "2026-12-10T06:10:00Z"
+  policy: immutable-semver-and-digest
+  registry: ghcr.io
+
+# Single canonical release lockfile for Hanzo Universe.
+# Every image uses an immutable semver tag and, where verified against live
+# cluster or registry manifests, a pinned @sha256 digest. Floating tags are forbidden.
+releases:
+  cloud:
+    repository: ghcr.io/hanzoai/cloud
+    tag: "1.801.613"
+    digest: ""
+    source: github.com/hanzoai/cloud
+    zapPort: 9653
+
+  operator:
+    repository: ghcr.io/hanzoai/operator
+    tag: "1.0.32"
+    digest: ""
+    source: github.com/hanzoai/operator
+
+  sql:
+    repository: ghcr.io/hanzoai/sql
+    tag: "18"
+    digest: "sha256:3d3c31e7fcb56dc3eef3af09e27b808fce6dd57a1d7c4dc79aad9cea185d7779"
+    source: github.com/hanzoai/sql
+    zapPort: 9651
+    notes: "PG 18 live-qualified digest; PG 19 (19.0.0) tracked for separate upgrade qualification."
+
+  kv:
+    repository: ghcr.io/hanzoai/kv
+    tag: "9.1.0"
+    digest: "sha256:a38a1c35486ba230b31de001b348403a46e6f69ff57bc8f486b70dec007fda67"
+    source: github.com/hanzoai/kv
+    zapPort: 9653
+
+  s3:
+    repository: ghcr.io/hanzoai/s3
+    tag: "1.0.41"
+    digest: ""
+    source: github.com/hanzoai/s3
+    zapPort: 18901
+
+  git:
+    repository: ghcr.io/hanzoai/git
+    tag: "1.28.3"
+    digest: "sha256:073225668e102d803fad7c54f04157f4be24e3fdc3336008127ea8afa62ad322"
+    source: github.com/hanzoai/git
+
+  ingress:
+    repository: ghcr.io/hanzoai/ingress
+    tag: "1.10.21"
+    digest: "sha256:1a521cca7917ee654bb35168b67031f11aa17a707b0290c57b882ea7f552a2f9"
+    source: github.com/hanzoai/ingress
+
+  cd:
+    repository: ghcr.io/hanzoai/cd
+    tag: "3.7.11"
+    digest: "sha256:28d8b68036cae86e8c24832a9ce44e8891e5268c2a67c322d5813a6f25ff2278"
+    source: github.com/hanzoai/cd
+
+  datastore:
+    repository: ghcr.io/hanzoai/datastore-26.2
+    tag: "26.2.7"
+    digest: "sha256:00a0dcf611f442b96ca2a79cab01c273ec04d22733eb43513ca10af381c9460e"
+    source: github.com/hanzoai/datastore
+
+  flow:
+    repository: ghcr.io/hanzoai/flow
+    tag: "1.8.16"
+    digest: "sha256:076627aaa6ce42668955d90e7c856152aa87b50b68abab42d926e252e0b79bbb"
+    source: github.com/hanzoai/flow
+
+  post:
+    repository: ghcr.io/hanzoai/post
+    tag: "2.0.0"
+    digest: "sha256:2498a9023aee58cb80880248bb416c74112cbb017ac77ed7aba204c861b1e5a6"
+    source: github.com/hanzoai/post
+
+  visor:
+    repository: ghcr.io/hanzoai/visor
+    tag: "1.108.53"
+    digest: "sha256:f8f8f5cd1d84abdc5fbfcde25dd54863f46cbe192f7f316258daf8f844bf6a15"
+    source: github.com/hanzoai/visor
+
+  kine:
+    repository: ghcr.io/hanzoai/kine
+    tag: "quasar-26ed043"
+    digest: "sha256:76bfd5c0fc6cf5c2e1e636c37a96c75ae7208c982053745dc1a3611975da0bd1"
+    source: github.com/hanzoai/kine
+
+  hanzod:
+    repository: ghcr.io/hanzoai/node
+    tag: "v0.2.5"
+    digest: "sha256:e5d1ee0c01e21b7dadfb18333490c949fcf0b5e0e198ba5bbb32dd1dfa3d6368"
+    source: github.com/hanzoai/node
+
+  luxd:
+    repository: ghcr.io/luxfi/node
+    tag: "1.37.9"
+    digest: "sha256:66d420cf74de5a2bc54741ea3f26280c25505794dde08c18d87203312aaa6adb"
+    source: github.com/luxfi/node
+
+  zood:
+    repository: ghcr.io/zooai/node
+    tag: "v0.1.6"
+    digest: "sha256:d54fd44a998c7e9ba4cd17be68ebbb4c4abdbe93ff66626f249a36980c7c6766"
+    source: github.com/zooai/node
+
+  mpc:
+    repository: ghcr.io/luxfi/mpc
+    tag: "v1.17.32"
+    digest: "sha256:0e13d72f25c80c696ab2acf1fe6550014339de78e10ff30eaecba3f3aaa47f29"
+    source: github.com/luxfi/mpc
+
+  bridge:
+    repository: ghcr.io/luxfi/bridge
+    tag: "v1.2.9"
+    digest: "sha256:fcbb2562f11106a44618d61aa43596ad4ddf9ac57dfd363bd5af2780360603b8"
+    source: github.com/luxfi/bridge
+
+  explorer:
+    repository: ghcr.io/luxfi/explorer
+    tag: "1.5.59"
+    digest: "sha256:86bb800bffb3d576c920ab4360e78952a6e7b7d9ad9a3eadc60e216bc0addab3"
+    source: github.com/luxfi/explorer
+
+  explore:
+    repository: ghcr.io/hanzoai/explore
+    tag: "v2.8.8-lux"
+    digest: "sha256:9a53952f1ea02fa435e64367cd8027ac43d5848d9f026126d0ce4a281cfa1e3d"
+    source: github.com/hanzoai/explore
+
+  dex:
+    repository: ghcr.io/luxfi/dex
+    tag: "v1.14.56"
+    digest: "sha256:d4e547ea07c633de6166266377ad171cda37c6efc68add312e50ddcbdca66dc1"
+    source: github.com/luxfi/dex
+
+  exchange-api:
+    repository: ghcr.io/luxfi/exchange-api
+    tag: "2.3.34"
+    digest: "sha256:3eae48ac6f4be340d94751d6b52c8fab0aeaddaff2a5b6c52e5c1305af3b3538"
+    source: github.com/luxfi/exchange-api
+
+  engine:
+    repository: ghcr.io/hanzoai/engine
+    tag: "1.6.16"
+    digest: ""
+    source: github.com/hanzoai/engine
+
+  zen-router:
+    repository: ghcr.io/hanzoai/zen
+    tag: "1.5.6"
+    digest: ""
+    source: github.com/hanzoai/zen
+
+  kai:
+    repository: ghcr.io/hanzoai/kai
+    tag: "1.0.0"
+    digest: ""
+    source: github.com/hanzoai/kai
+
+  edge-tunnel:
+    repository: docker.io/cloudflare/cloudflared
+    tag: "2025.8.1"
+    digest: "sha256:f2cd7be5f497bd065046c7801191cfb4eafdcac3e606c175d97f630a47769006"
+    source: github.com/cloudflare/cloudflared
+
+  ci:
+    repository: ghcr.io/hanzoai/ci
+    tag: "v1.0.95"
+    digest: "sha256:1b0b834074d0bbfc6be621eaa9bbe8beaa4c0980008943c92a4d335f23f546f7"
+    source: github.com/hanzoai/ci
+
+  dns:
+    repository: ghcr.io/hanzoai/dns
+    tag: "0.11.2"
+    digest: "sha256:cb93deb16d9ef2ed9de46b53ee73ca4e99502413b3aaaf546981d4831c040e46"
+    source: github.com/hanzoai/dns
