@@ -63,9 +63,6 @@ subjects:
   - kind: ServiceAccount
     name: cloud
     namespace: hanzo
-  - kind: ServiceAccount
-    name: default
-    namespace: hanzo
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -102,9 +99,6 @@ subjects:
   - kind: ServiceAccount
     name: cloud
     namespace: hanzo
-  - kind: ServiceAccount
-    name: default
-    namespace: hanzo
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -134,9 +128,6 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: cloud
-    namespace: hanzo
-  - kind: ServiceAccount
-    name: default
     namespace: hanzo
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -168,9 +159,6 @@ subjects:
   - kind: ServiceAccount
     name: cloud
     namespace: hanzo
-  - kind: ServiceAccount
-    name: default
-    namespace: hanzo
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -200,9 +188,6 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: cloud
-    namespace: hanzo
-  - kind: ServiceAccount
-    name: default
     namespace: hanzo
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -239,7 +224,4 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: cloud
-    namespace: hanzo
-  - kind: ServiceAccount
-    name: default
     namespace: hanzo
