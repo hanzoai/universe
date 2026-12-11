@@ -1,0 +1,180 @@
+<clickhouse>
+  <logger>
+    <level>information</level>
+    <log>/home/z/local-prod/datastore/logs/clickhouse-server.log</log>
+    <errorlog>/home/z/local-prod/datastore/logs/clickhouse-server.err.log</errorlog>
+    <size>100M</size>
+    <count>3</count>
+    <console>1</console>
+  </logger>
+
+  <http_port>8123</http_port>
+  <tcp_port>9010</tcp_port>
+  <interserver_http_port>9009</interserver_http_port>
+  <listen_host>127.0.0.1</listen_host>
+
+  <path>/home/z/local-prod/datastore/data/</path>
+  <tmp_path>/home/z/local-prod/datastore/tmp/</tmp_path>
+  <user_files_path>/home/z/local-prod/datastore/user_files/</user_files_path>
+  <format_schema_path>/home/z/local-prod/datastore/format_schemas/</format_schema_path>
+  <access_control_path>/home/z/local-prod/datastore/access/</access_control_path>
+  <users_config>/home/z/local-prod/datastore/users.xml</users_config>
+
+  <mark_cache_size>1073741824</mark_cache_size>
+  <uncompressed_cache_size>0</uncompressed_cache_size>
+  <primary_index_cache_size>1073741824</primary_index_cache_size>
+  <max_server_memory_usage>12884901888</max_server_memory_usage>
+  <max_concurrent_queries>1000</max_concurrent_queries>
+  <max_thread_pool_size>2000</max_thread_pool_size>
+  <max_thread_pool_free_size>64</max_thread_pool_free_size>
+  <background_pool_size>16</background_pool_size>
+  <background_schedule_pool_size>16</background_schedule_pool_size>
+  <background_fetches_pool_size>4</background_fetches_pool_size>
+  <background_common_pool_size>4</background_common_pool_size>
+  <background_merges_mutations_concurrency_ratio>2</background_merges_mutations_concurrency_ratio>
+
+  <macros>
+    <shard>01</shard>
+    <replica>ch1</replica>
+    <hostClusterType>online</hostClusterType>
+    <hostClusterRole>data</hostClusterRole>
+  </macros>
+
+  <!-- Standalone ClickHouse Keeper removed: zero Replicated tables; HA coordination runs on hanzod Quasar+ZAP -->
+
+  <remote_servers>
+    <insights>
+      <shard>
+        <replica>
+          <host>127.0.0.1</host>
+          <port>9010</port>
+          <user>hanzo</user>
+          <password>REPLACE_WITH_KMS_SECRET</password>
+        </replica>
+      </shard>
+    </insights>
+    <insights_single_shard>
+      <shard>
+        <replica>
+          <host>127.0.0.1</host>
+          <port>9010</port>
+          <user>hanzo</user>
+          <password>REPLACE_WITH_KMS_SECRET</password>
+        </replica>
+      </shard>
+    </insights_single_shard>
+    <insights_migrations>
+      <shard>
+        <replica>
+          <host>127.0.0.1</host>
+          <port>9010</port>
+          <user>hanzo</user>
+          <password>REPLACE_WITH_KMS_SECRET</password>
+        </replica>
+      </shard>
+    </insights_migrations>
+    <insights_writable>
+      <shard>
+        <replica>
+          <host>127.0.0.1</host>
+          <port>9010</port>
+          <user>hanzo</user>
+          <password>REPLACE_WITH_KMS_SECRET</password>
+        </replica>
+      </shard>
+    </insights_writable>
+    <insights_primary_replica>
+      <shard>
+        <replica>
+          <host>127.0.0.1</host>
+          <port>9010</port>
+          <user>hanzo</user>
+          <password>REPLACE_WITH_KMS_SECRET</password>
+        </replica>
+      </shard>
+    </insights_primary_replica>
+    <ai_events>
+      <shard>
+        <replica>
+          <host>127.0.0.1</host>
+          <port>9010</port>
+          <user>hanzo</user>
+          <password>REPLACE_WITH_KMS_SECRET</password>
+        </replica>
+      </shard>
+    </ai_events>
+    <sessions>
+      <shard>
+        <replica>
+          <host>127.0.0.1</host>
+          <port>9010</port>
+          <user>hanzo</user>
+          <password>REPLACE_WITH_KMS_SECRET</password>
+        </replica>
+      </shard>
+    </sessions>
+    <logs>
+      <shard>
+        <replica>
+          <host>127.0.0.1</host>
+          <port>9010</port>
+          <user>hanzo</user>
+          <password>REPLACE_WITH_KMS_SECRET</password>
+        </replica>
+      </shard>
+    </logs>
+    <ops>
+      <shard>
+        <replica>
+          <host>127.0.0.1</host>
+          <port>9010</port>
+          <user>hanzo</user>
+          <password>REPLACE_WITH_KMS_SECRET</password>
+        </replica>
+      </shard>
+    </ops>
+    <aux>
+      <shard>
+        <replica>
+          <host>127.0.0.1</host>
+          <port>9010</port>
+          <user>hanzo</user>
+          <password>REPLACE_WITH_KMS_SECRET</password>
+        </replica>
+      </shard>
+    </aux>
+    <endpoints>
+      <shard>
+        <replica>
+          <host>127.0.0.1</host>
+          <port>9010</port>
+          <user>hanzo</user>
+          <password>REPLACE_WITH_KMS_SECRET</password>
+        </replica>
+      </shard>
+    </endpoints>
+  </remote_servers>
+
+  <storage_configuration>
+    <disks>
+      <backups>
+        <type>local</type>
+        <path>/home/z/backup/aws-20261126/datastore/</path>
+      </backups>
+    </disks>
+  </storage_configuration>
+
+  <backups>
+    <allowed_disk>backups</allowed_disk>
+    <allowed_path>/home/z/backup/aws-20261126/datastore/</allowed_path>
+  </backups>
+
+  <processors_profile_log remove="1"/>
+  <trace_log remove="1"/>
+  <part_log remove="1"/>
+  <query_views_log remove="1"/>
+  <query_thread_log remove="1"/>
+  <query_metric_log remove="1"/>
+  <metric_log remove="1"/>
+  <asynchronous_metric_log remove="1"/>
+</clickhouse>
