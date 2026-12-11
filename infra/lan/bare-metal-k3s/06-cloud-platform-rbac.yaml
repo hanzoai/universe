@@ -1,0 +1,245 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hanzo-build
+  labels:
+    app.kubernetes.io/part-of: platform
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cloud
+  namespace: hanzo
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cloud
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+rules:
+  - apiGroups: ["hanzo.ai"]
+    resources: ["apps", "services"]
+    verbs: ["get", "list", "watch", "create", "patch", "update"]
+  - apiGroups: ["hanzo.ai"]
+    resources: ["middlewares", "ingressroutes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps.hanzo.ai"]
+    resources: ["applications"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "watch", "create"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["serving.kserve.io"]
+    resources: ["inferenceservices"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["serving.kserve.io"]
+    resources: ["clusterservingruntimes"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: cloud
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cloud
+subjects:
+  - kind: ServiceAccount
+    name: cloud
+    namespace: hanzo
+  - kind: ServiceAccount
+    name: default
+    namespace: hanzo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cloud-build-launcher
+  namespace: hanzo-build
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "patch", "update", "delete"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets"]
+    verbs: ["get", "list", "create", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cloud-build-launcher
+  namespace: hanzo-build
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cloud-build-launcher
+subjects:
+  - kind: ServiceAccount
+    name: cloud
+    namespace: hanzo
+  - kind: ServiceAccount
+    name: default
+    namespace: hanzo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cloud-deploy-restart
+  namespace: hanzo
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cloud-deploy-restart
+  namespace: hanzo
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cloud-deploy-restart
+subjects:
+  - kind: ServiceAccount
+    name: cloud
+    namespace: hanzo
+  - kind: ServiceAccount
+    name: default
+    namespace: hanzo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cloud-deploy-restart
+  namespace: hanzo-testnet
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cloud-deploy-restart
+  namespace: hanzo-testnet
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cloud-deploy-restart
+subjects:
+  - kind: ServiceAccount
+    name: cloud
+    namespace: hanzo
+  - kind: ServiceAccount
+    name: default
+    namespace: hanzo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cloud-deploy-restart
+  namespace: hanzo-devnet
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cloud-deploy-restart
+  namespace: hanzo-devnet
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cloud-deploy-restart
+subjects:
+  - kind: ServiceAccount
+    name: cloud
+    namespace: hanzo
+  - kind: ServiceAccount
+    name: default
+    namespace: hanzo
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cloud-sandboxes
+  namespace: hanzo-sandboxes
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get", "list", "create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cloud-sandboxes
+  namespace: hanzo-sandboxes
+  labels:
+    app.kubernetes.io/name: cloud
+    app.kubernetes.io/part-of: platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cloud-sandboxes
+subjects:
+  - kind: ServiceAccount
+    name: cloud
+    namespace: hanzo
+  - kind: ServiceAccount
+    name: default
+    namespace: hanzo
