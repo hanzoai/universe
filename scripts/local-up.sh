@@ -84,15 +84,29 @@ else
   if [[ -z "$CLOUD_BIN" ]]; then
     if [[ -n "$CLOUD_REPO" && -f "$CLOUD_REPO/cmd/cloud/main.go" ]] && command -v go >/dev/null 2>&1; then
       echo "[build] building hanzoai/cloud from ${CLOUD_REPO}"
-      (cd "$CLOUD_REPO" && go build -o "${RUN_DIR}/cloud" ./cmd/cloud)
+      (cd "$CLOUD_REPO" && GOWORK=off go build -o "${RUN_DIR}/cloud" ./cmd/cloud)
       CLOUD_BIN="${RUN_DIR}/cloud"
+    elif command -v hanzo-cloud >/dev/null 2>&1; then
+      CLOUD_BIN="$(command -v hanzo-cloud)"
     elif command -v cloud >/dev/null 2>&1; then
       CLOUD_BIN="$(command -v cloud)"
     fi
   fi
 
+  # Generate & persist a local 0600 KMS master key so encrypted SQLite boots out-of-the-box
+  # and survives restarts across `make down && make up`.
+  if [[ -z "${CLOUD_KMS_MASTER_KEY_REF:-}" ]]; then
+    KMS_KEY_FILE="${CLOUD_DATA_DIR}/.kms-master-key"
+    if [[ ! -f "$KMS_KEY_FILE" ]]; then
+      (umask 077 && openssl rand -base64 32 >"$KMS_KEY_FILE")
+    fi
+    CLOUD_KMS_MASTER_KEY_REF="$(cat "$KMS_KEY_FILE")"
+    export CLOUD_KMS_MASTER_KEY_REF
+  fi
+  export CLOUD_PLACEMENT="${CLOUD_PLACEMENT:-private}"
+
   if [[ -n "$CLOUD_BIN" && -x "$CLOUD_BIN" ]]; then
-    echo "[boot] starting hanzoai/cloud (sqlite=${CLOUD_DATA_DIR}, IAM_DEV_BOOTSTRAP=${IAM_DEV_BOOTSTRAP})"
+    echo "[boot] starting hanzoai/cloud (sqlite=${CLOUD_DATA_DIR}, placement=${CLOUD_PLACEMENT}, IAM_DEV_BOOTSTRAP=${IAM_DEV_BOOTSTRAP})"
     nohup "$CLOUD_BIN" \
       --listen "$CLOUD_LISTEN" \
       --data-dir "$CLOUD_DATA_DIR" \
@@ -101,7 +115,7 @@ else
     echo $! >"${RUN_DIR}/cloud.pid"
     wait_for "cloud" "${CLOUD_URL}/healthz" "$STARTUP_TIMEOUT"
   elif [[ "${CLOUD_ALLOW_CONTAINER:-0}" == "1" ]] && command -v docker >/dev/null 2>&1; then
-    CLOUD_IMAGE="${CLOUD_IMAGE:-ghcr.io/hanzoai/cloud:1.801.613}"
+    CLOUD_IMAGE="${CLOUD_IMAGE:-oci.hanzo.ai/hanzoai/cloud:1.801.613}"
     echo "[boot] starting ${CLOUD_IMAGE} via container fallback"
     docker run -d --rm \
       --name hanzo-universe-cloud \
@@ -110,6 +124,8 @@ else
       -e "CLOUD_DATA_DIR=/data" \
       -e "CLOUD_IAM_ISSUER=${CLOUD_IAM_ISSUER}" \
       -e "CLOUD_ZAP_LISTEN=${CLOUD_ZAP_LISTEN}" \
+      -e "CLOUD_KMS_MASTER_KEY_REF=${CLOUD_KMS_MASTER_KEY_REF}" \
+      -e "CLOUD_PLACEMENT=${CLOUD_PLACEMENT}" \
       -e "IAM_DEV_BOOTSTRAP=${IAM_DEV_BOOTSTRAP}" \
       "${CLOUD_IMAGE}" >"${RUN_DIR}/cloud.cid"
     wait_for "cloud" "${CLOUD_URL}/healthz" "$STARTUP_TIMEOUT"
@@ -120,14 +136,14 @@ else
   fi
 fi
 
-# 3. OSS hanzoai/app web/ runner (:3000)
+# 3. OSS Web runner (hanzoai/web or hanzoai/app web/) (:3000)
 if [[ "$START_APP" == "1" ]]; then
   if probe "${APP_URL}/"; then
     echo "[ok]   app web already running at ${APP_URL}"
   else
     APP_WEB_DIR="${HANZO_APP_WEB_DIR:-}"
     if [[ -z "$APP_WEB_DIR" ]]; then
-      for candidate in "$ROOT_DIR/../app/web" "$HOME/work/hanzoai/app/web"; do
+      for candidate in "$ROOT_DIR/../web" "$HOME/work/hanzoai/web" "$ROOT_DIR/../app/web" "$HOME/work/hanzoai/app/web"; do
         if [[ -f "$candidate/package.json" ]]; then
           APP_WEB_DIR="$candidate"
           break
@@ -136,18 +152,21 @@ if [[ "$START_APP" == "1" ]]; then
     fi
 
     if [[ -n "$APP_WEB_DIR" && -f "$APP_WEB_DIR/package.json" ]]; then
-      echo "[boot] starting hanzoai/app web/ from ${APP_WEB_DIR} on :${APP_PORT}"
-      if command -v pnpm >/dev/null 2>&1; then
-        PORT="$APP_PORT" NEXT_PUBLIC_API_URL="$CLOUD_URL" HANZO_API_URL="$CLOUD_URL" \
-          nohup pnpm --dir "$APP_WEB_DIR" run dev >"${RUN_DIR}/app.log" 2>&1 &
-      else
-        PORT="$APP_PORT" NEXT_PUBLIC_API_URL="$CLOUD_URL" HANZO_API_URL="$CLOUD_URL" \
+      echo "[boot] starting OSS web runner from ${APP_WEB_DIR} on :${APP_PORT}"
+      if command -v bun >/dev/null 2>&1; then
+        PORT="$APP_PORT" HANZO_PLACEMENT="${HANZO_PLACEMENT:-private}" HANZO_API_URL="$CLOUD_URL" \
+          nohup bun --cwd "$APP_WEB_DIR" run dev >"${RUN_DIR}/app.log" 2>&1 &
+      elif command -v npm >/dev/null 2>&1; then
+        PORT="$APP_PORT" HANZO_PLACEMENT="${HANZO_PLACEMENT:-private}" HANZO_API_URL="$CLOUD_URL" \
           nohup npm --prefix "$APP_WEB_DIR" run dev >"${RUN_DIR}/app.log" 2>&1 &
+      else
+        PORT="$APP_PORT" HANZO_PLACEMENT="${HANZO_PLACEMENT:-private}" HANZO_API_URL="$CLOUD_URL" \
+          nohup pnpm --dir "$APP_WEB_DIR" run dev >"${RUN_DIR}/app.log" 2>&1 &
       fi
       echo $! >"${RUN_DIR}/app.pid"
       wait_for "app" "${APP_URL}/" "$STARTUP_TIMEOUT" || echo "[warn] app did not respond within ${STARTUP_TIMEOUT}s (see ${RUN_DIR}/app.log)"
     else
-      echo "[info] hanzoai/app web/ checkout not found (set HANZO_APP_WEB_DIR); skipping web UI"
+      echo "[info] hanzoai/web (or hanzoai/app/web) checkout not found (set HANZO_APP_WEB_DIR); skipping web UI"
     fi
   fi
 fi
