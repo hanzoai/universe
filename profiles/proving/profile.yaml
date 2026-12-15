@@ -1,0 +1,20 @@
+apiVersion: universe.hanzo.ai/v1
+kind: DeploymentProfile
+metadata:
+  name: proving
+  tier: overlay
+description: >-
+  ZK and FHE prover pool overlay. Schedules prover workers on high-memory or
+  GPU-equipped nodes with dedicated prover taints and isolated sandbox runtime.
+inventory: inventory/services.yaml
+lockfile: releases/lockfile.yaml
+chart: charts/app
+valuesOverlay: profiles/proving/values.yaml
+composableWith: [sovereign, distributed]
+includeServices:
+  - visor
+  - engine
+  - kai
+faultDomains:
+  minHosts: 1
+  workloadClass: zk-fhe-prover

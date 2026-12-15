@@ -1,0 +1,30 @@
+apiVersion: universe.hanzo.ai/v1
+kind: DeploymentProfile
+metadata:
+  name: validator
+  tier: overlay
+description: >-
+  Lux Consensus (Quasar) validator & threshold MPC ring overlay.
+  Enforces strict 1-replica-per-host podAntiAffinity (kubernetes.io/hostname),
+  hanzo-kine Quasar+ZAP sidecars, and coordinated OnDelete upgrades so BFT
+  quorum (Q = floor(2N/3) + 1) and 2-of-3 MPC shares never collapse onto a
+  single fault domain.
+inventory: inventory/services.yaml
+lockfile: releases/lockfile.yaml
+chart: charts/app
+valuesOverlay: profiles/validator/values.yaml
+kustomizeBases:
+  - infra/k8s/hanzod/mainnet
+  - infra/k8s/hanzod/testnet
+composableWith: [sovereign, distributed]
+includeServices:
+  - mpc-node
+  - hanzod-mainnet
+  - hanzod-testnet
+  - hanzo-cd
+faultDomains:
+  minHostsBft: 4
+  recommendedHostsBft: 5
+  minHostsMpc: 3
+  enforceStrictHostAntiAffinity: true
+  runbook: ops/ha/runbooks/HANZO_CLOUD_HA.md

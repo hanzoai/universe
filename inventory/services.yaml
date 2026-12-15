@@ -1,0 +1,218 @@
+# Hanzo Universe Canonical Service Inventory
+#
+# Single inventory shared across all declarative deployment profiles under
+# profiles/ and rendered exclusively through the single reusable Helm chart
+# charts/app (plus Kustomize bases for consensus StatefulSets and Hanzo CD).
+#
+# Canonical Architecture Roles:
+#   - Lux Consensus : Quasar algorithms (hanzod / zood / luxd)
+#   - Hanzo HA      : infrastructure coordination (native Rust hanzo-ha in hanzod, 2/3 CFT quorum)
+#   - Kine          : Kubernetes etcd adapter (hanzo-kine Quasar+ZAP sidecar)
+#   - Universe      : desired state (this repository, charts/app + profiles/)
+#   - Operator      : lifecycle (declarative reconciliation via Hanzo CD / Operator)
+#   - Ingress       : networking (hanzo-ingress DaemonSet + hanzo-edge-tunnel DaemonSet)
+#   - Gateway       : API trust boundary (IAM, KMS, rate-limiting, multi-provider routing)
+#   - Cloud         : application runtime (unified Go binary with embedded IAM, KMS, Commerce, DNS, Skills)
+apiVersion: universe.hanzo.ai/v1
+kind: ServiceInventory
+metadata:
+  name: hanzo-universe-inventory
+  chart: charts/app
+  lockfile: releases/lockfile.yaml
+
+services:
+  # --- Ingress & Edge Networking ---
+  - name: hanzo-ingress
+    namespace: hanzo
+    role: ingress
+    kind: DaemonSet
+    chartValues: charts/app/values/hanzo/hanzo-ingress.yaml
+    lockfileKey: hanzo-ingress
+    faultDomain: one-per-host
+    profiles: [sovereign, ha, distributed, reseller]
+
+  - name: hanzo-edge-tunnel
+    namespace: hanzo
+    role: ingress
+    kind: DaemonSet
+    chartValues: charts/app/values/hanzo/hanzo-edge-tunnel.yaml
+    lockfileKey: hanzo-edge-tunnel
+    faultDomain: one-per-host
+    profiles: [sovereign, ha, distributed, reseller]
+
+  # --- Application Runtime (Cloud) & Gateway ---
+  - name: cloud
+    namespace: hanzo
+    role: cloud
+    kind: Deployment
+    chartValues: charts/app/values/hanzo/cloud.yaml
+    lockfileKey: cloud
+    faultDomain: spread-across-hosts
+    profiles: [local, sovereign, ha, distributed, reseller]
+
+  - name: cloud-testnet
+    namespace: hanzo-testnet
+    role: cloud
+    kind: Deployment
+    chartValues: charts/app/values/hanzo-testnet/cloud.yaml
+    lockfileKey: cloud
+    faultDomain: single-or-spread
+    profiles: [sovereign, distributed]
+
+  # --- Core Data Plane ---
+  - name: sql
+    namespace: hanzo
+    role: data-plane
+    kind: StatefulSet
+    chartValues: charts/app/values/hanzo/sql.yaml
+    lockfileKey: sql
+    faultDomain: cft-3-node
+    profiles: [local, sovereign, ha, distributed, reseller]
+
+  - name: kv
+    namespace: hanzo
+    role: data-plane
+    kind: StatefulSet
+    chartValues: charts/app/values/hanzo/kv.yaml
+    lockfileKey: kv
+    faultDomain: cft-3-node
+    profiles: [local, sovereign, ha, distributed, reseller]
+
+  - name: s3
+    namespace: hanzo
+    role: data-plane
+    kind: StatefulSet
+    chartValues: charts/app/values/hanzo/s3.yaml
+    lockfileKey: s3
+    faultDomain: multi-rack
+    profiles: [local, sovereign, ha, distributed, reseller]
+
+  - name: datastore
+    namespace: hanzo
+    role: observability
+    kind: StatefulSet
+    chartValues: charts/app/values/hanzo/datastore.yaml
+    lockfileKey: datastore
+    faultDomain: single-or-replicated
+    profiles: [sovereign, ha, distributed]
+
+  # --- Platform Services ---
+  - name: hanzo-git
+    namespace: hanzo
+    role: forge
+    kind: Deployment
+    chartValues: charts/app/values/hanzo/hanzo-git.yaml
+    lockfileKey: git
+    faultDomain: single-writer
+    profiles: [sovereign, ha, distributed]
+
+  - name: visor
+    namespace: hanzo
+    role: sandbox
+    kind: Deployment
+    chartValues: charts/app/values/hanzo/visor.yaml
+    lockfileKey: visor
+    faultDomain: spread-across-hosts
+    profiles: [sovereign, ha, distributed, proving]
+
+  - name: engine
+    namespace: hanzo
+    role: inference
+    kind: Deployment
+    chartValues: charts/app/values/hanzo/engine.yaml
+    lockfileKey: cloud
+    faultDomain: gpu-capable-hosts
+    profiles: [local, sovereign, ha, distributed, mining, proving]
+
+  - name: zen
+    namespace: hanzo
+    role: inference
+    kind: Deployment
+    chartValues: charts/app/values/hanzo/zen.yaml
+    lockfileKey: cloud
+    faultDomain: gpu-capable-hosts
+    profiles: [local, sovereign, ha, distributed, mining]
+
+  - name: kai
+    namespace: hanzo
+    role: inference
+    kind: Deployment
+    chartValues: charts/app/values/hanzo/kai.yaml
+    lockfileKey: cloud
+    faultDomain: gpu-capable-hosts
+    profiles: [local, sovereign, ha, distributed, mining, proving]
+
+  - name: flow
+    namespace: hanzo
+    role: workflow
+    kind: Deployment
+    chartValues: charts/app/values/hanzo/flow.yaml
+    lockfileKey: flow
+    faultDomain: spread-across-hosts
+    profiles: [sovereign, ha, distributed]
+
+  - name: post
+    namespace: hanzo
+    role: social
+    kind: Deployment
+    chartValues: charts/app/values/hanzo/post.yaml
+    lockfileKey: post
+    faultDomain: spread-across-hosts
+    profiles: [sovereign, distributed]
+
+  - name: console
+    namespace: hanzo
+    role: console
+    kind: Deployment
+    chartValues: charts/app/values/hanzo/console.yaml
+    lockfileKey: cloud
+    faultDomain: spread-across-hosts
+    profiles: [local, sovereign, ha, distributed, reseller]
+
+  - name: status
+    namespace: hanzo
+    role: observability
+    kind: Deployment
+    chartValues: charts/app/values/hanzo/status.yaml
+    lockfileKey: cloud
+    faultDomain: spread-across-hosts
+    profiles: [sovereign, ha, distributed, reseller]
+
+  # --- Threshold MPC & Consensus Validators ---
+  - name: mpc-node
+    namespace: hanzo-mpc
+    role: threshold-mpc
+    kind: StatefulSet
+    chartValues: charts/app/values/hanzo-mpc/node.yaml
+    lockfileKey: mpc-node
+    faultDomain: strict-one-per-host
+    profiles: [sovereign, ha, distributed, validator]
+
+  - name: hanzod-mainnet
+    namespace: hanzo-mainnet
+    role: lux-consensus
+    kind: StatefulSet
+    kustomizeBase: infra/k8s/hanzod/mainnet
+    lockfileKey: hanzod-mainnet
+    sidecarLockfileKey: kine
+    faultDomain: strict-one-per-host
+    profiles: [validator, distributed]
+
+  - name: hanzod-testnet
+    namespace: hanzo-testnet
+    role: lux-consensus
+    kind: StatefulSet
+    kustomizeBase: infra/k8s/hanzod/testnet
+    lockfileKey: hanzod-testnet
+    sidecarLockfileKey: kine
+    faultDomain: strict-one-per-host
+    profiles: [validator, distributed]
+
+  - name: hanzo-cd
+    namespace: hanzo-cd
+    role: operator
+    kind: Kustomize
+    kustomizeBase: infra/k8s/hanzo-cd
+    lockfileKey: hanzo-cd
+    faultDomain: single-or-ha
+    profiles: [sovereign, ha, distributed, validator, reseller]

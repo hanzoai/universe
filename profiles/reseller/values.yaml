@@ -1,0 +1,12 @@
+# Composable charts/app overlay: reseller / white-label tenant profile
+# Override labels and partner domain via --set or a tenant-specific values file.
+labels:
+  hanzo.ai/profile: reseller
+  hanzo.ai/tenancy: white-label
+
+podLabels:
+  hanzo.ai/profile: reseller
+  hanzo.ai/tenancy: white-label
+
+podAnnotations:
+  hanzo.ai/reseller-overlay: "true"

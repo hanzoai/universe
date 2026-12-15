@@ -1,0 +1,20 @@
+# Composable charts/app overlay: local profile
+replicas: 1
+
+labels:
+  hanzo.ai/profile: local
+
+podLabels:
+  hanzo.ai/profile: local
+
+pdb:
+  enabled: false
+
+autoscaling:
+  enabled: false
+
+topologySpread:
+  enabled: false
+
+prepull:
+  enabled: false

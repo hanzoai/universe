@@ -1,0 +1,27 @@
+# Composable charts/app overlay: proving profile (ZK/FHE prover pool)
+labels:
+  hanzo.ai/profile: proving
+  hanzo.ai/workload-class: zk-fhe-prover
+
+podLabels:
+  hanzo.ai/profile: proving
+  hanzo.ai/workload-class: zk-fhe-prover
+
+nodeSelector:
+  hanzo.ai/role: prover
+
+tolerations:
+  - key: hanzo.ai/prover
+    operator: Exists
+    effect: NoSchedule
+  - key: hanzo.ai/no-ci
+    operator: Exists
+    effect: NoSchedule
+
+resources:
+  requests:
+    cpu: "2"
+    memory: 8Gi
+  limits:
+    cpu: "16"
+    memory: 32Gi

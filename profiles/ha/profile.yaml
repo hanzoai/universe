@@ -1,0 +1,37 @@
+apiVersion: universe.hanzo.ai/v1
+kind: DeploymentProfile
+metadata:
+  name: ha
+  tier: overlay
+description: >-
+  High-Availability overlay composable over sovereign or distributed bases.
+  Enforces multi-replica host spread, PodDisruptionBudgets, FinancialSyncStrict
+  PG18 writer fencing, Valkey 9 Sentinel 2/3 quorum, and native Rust hanzo-ha.
+inventory: inventory/services.yaml
+lockfile: releases/lockfile.yaml
+chart: charts/app
+valuesOverlay: profiles/ha/values.yaml
+composableWith: [sovereign, distributed]
+includeServices:
+  - hanzo-ingress
+  - hanzo-edge-tunnel
+  - cloud
+  - sql
+  - kv
+  - s3
+  - datastore
+  - hanzo-git
+  - visor
+  - engine
+  - zen
+  - kai
+  - flow
+  - console
+  - status
+  - mpc-node
+  - hanzo-cd
+faultDomains:
+  minHosts: 3
+  quorumMode: cft-2-of-3
+  financialDurability: FinancialSyncStrict
+  runbook: ops/ha/runbooks/HANZO_CLOUD_HA.md

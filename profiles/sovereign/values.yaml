@@ -1,0 +1,17 @@
+# Composable charts/app overlay: sovereign profile (3-node bare-metal k3s)
+labels:
+  hanzo.ai/profile: sovereign
+
+podLabels:
+  hanzo.ai/profile: sovereign
+
+tolerations:
+  - key: hanzo.ai/no-ci
+    operator: Exists
+    effect: NoSchedule
+
+topologySpread:
+  enabled: true
+  maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: ScheduleAnyway

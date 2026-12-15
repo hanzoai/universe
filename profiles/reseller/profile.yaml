@@ -1,0 +1,30 @@
+apiVersion: universe.hanzo.ai/v1
+kind: DeploymentProfile
+metadata:
+  name: reseller
+  tier: overlay
+description: >-
+  White-label reseller / partner tenant overlay. Shares the single charts/app
+  chart and Cloud runtime (with embedded IAM, KMS, Commerce, DNS, Skills) while
+  isolating tenant branding, domain ingress, and billing namespace via overlay
+  values.
+inventory: inventory/services.yaml
+lockfile: releases/lockfile.yaml
+chart: charts/app
+valuesOverlay: profiles/reseller/values.yaml
+composableWith: [sovereign, ha, distributed]
+includeServices:
+  - hanzo-ingress
+  - hanzo-edge-tunnel
+  - cloud
+  - sql
+  - kv
+  - s3
+  - console
+  - status
+  - hanzo-cd
+resellerDefaults:
+  brand: partner
+  domain: partner.example.com
+  iamIssuer: https://id.partner.example.com
+  isolatedNamespace: true

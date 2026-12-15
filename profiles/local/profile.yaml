@@ -1,0 +1,24 @@
+apiVersion: universe.hanzo.ai/v1
+kind: DeploymentProfile
+metadata:
+  name: local
+  tier: base
+description: >-
+  Single-workstation developer profile (Dockerless native stack or local k3s).
+  Uses single replicas, disables PDB/topologySpread, and binds loopback ingress.
+inventory: inventory/services.yaml
+lockfile: releases/lockfile.yaml
+chart: charts/app
+valuesOverlay: profiles/local/values.yaml
+includeServices:
+  - cloud
+  - sql
+  - kv
+  - s3
+  - engine
+  - zen
+  - kai
+  - console
+faultDomains:
+  minHosts: 1
+  quorumMode: single-node

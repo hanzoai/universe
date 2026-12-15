@@ -1,0 +1,39 @@
+apiVersion: universe.hanzo.ai/v1
+kind: DeploymentProfile
+metadata:
+  name: distributed
+  tier: base
+description: >-
+  Provider-agnostic multi-AZ / multi-cluster distributed production profile.
+  Spreads stateless workloads across topology.kubernetes.io/zone with >=3
+  replicas and places BFT validators across >=5 independent fault domains.
+inventory: inventory/services.yaml
+lockfile: releases/lockfile.yaml
+chart: charts/app
+valuesOverlay: profiles/distributed/values.yaml
+includeServices:
+  - hanzo-ingress
+  - hanzo-edge-tunnel
+  - cloud
+  - cloud-testnet
+  - sql
+  - kv
+  - s3
+  - datastore
+  - hanzo-git
+  - visor
+  - engine
+  - zen
+  - kai
+  - flow
+  - post
+  - console
+  - status
+  - mpc-node
+  - hanzod-mainnet
+  - hanzod-testnet
+  - hanzo-cd
+faultDomains:
+  minZones: 3
+  bftMinDomains: 5
+  quorumMode: multi-az-cft-and-bft

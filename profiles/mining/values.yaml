@@ -1,0 +1,25 @@
+# Composable charts/app overlay: mining profile (GPU/ASIC compute & inference pool)
+labels:
+  hanzo.ai/profile: mining
+  hanzo.ai/workload-class: compute-mining
+
+podLabels:
+  hanzo.ai/profile: mining
+  hanzo.ai/workload-class: compute-mining
+
+nodeSelector:
+  hanzo.ai/accelerator: gpu
+
+tolerations:
+  - key: hanzo.ai/gpu
+    operator: Exists
+    effect: NoSchedule
+  - key: nvidia.com/gpu
+    operator: Exists
+    effect: NoSchedule
+  - key: hanzo.ai/no-ci
+    operator: Exists
+    effect: NoSchedule
+
+podAnnotations:
+  hanzo.ai/mining-telemetry: "enabled"

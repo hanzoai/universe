@@ -1,0 +1,19 @@
+# Composable charts/app overlay: ha profile (high availability)
+replicas: 2
+
+labels:
+  hanzo.ai/ha: "true"
+
+podLabels:
+  hanzo.ai/ha: "true"
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
+topologySpread:
+  enabled: true
+  maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: DoNotSchedule
+  minDomains: 2

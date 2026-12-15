@@ -1,0 +1,39 @@
+apiVersion: universe.hanzo.ai/v1
+kind: DeploymentProfile
+metadata:
+  name: sovereign
+  tier: base
+description: >-
+  Sovereign 3-node bare-metal/LAN k3s production profile (dgx, evo, van).
+  Coordinated by native Rust hanzo-ha (2/3 CFT quorum) with Kine Quasar+ZAP
+  adapters, consolidated hanzo-ingress & hanzo-edge-tunnel DaemonSets, and
+  zero external cloud control-plane dependencies.
+inventory: inventory/services.yaml
+lockfile: releases/lockfile.yaml
+chart: charts/app
+valuesOverlay: profiles/sovereign/values.yaml
+includeServices:
+  - hanzo-ingress
+  - hanzo-edge-tunnel
+  - cloud
+  - cloud-testnet
+  - sql
+  - kv
+  - s3
+  - datastore
+  - hanzo-git
+  - visor
+  - engine
+  - zen
+  - kai
+  - flow
+  - post
+  - console
+  - status
+  - mpc-node
+  - hanzo-cd
+faultDomains:
+  minHosts: 3
+  hosts: [dgx, evo, van]
+  quorumMode: cft-2-of-3
+  coordinator: hanzod-rust-hanzo-ha

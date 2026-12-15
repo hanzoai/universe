@@ -1,0 +1,22 @@
+apiVersion: universe.hanzo.ai/v1
+kind: DeploymentProfile
+metadata:
+  name: mining
+  tier: overlay
+description: >-
+  GPU/ASIC compute mining & decentralized inference worker overlay.
+  Schedules compute-pool workers on GPU-labeled nodes with hanzod payout
+  and telemetry reporting enabled.
+inventory: inventory/services.yaml
+lockfile: releases/lockfile.yaml
+chart: charts/app
+valuesOverlay: profiles/mining/values.yaml
+composableWith: [local, sovereign, distributed]
+includeServices:
+  - engine
+  - zen
+  - kai
+faultDomains:
+  minHosts: 1
+  acceleratorClass: gpu-or-asic
+  payoutCoordinator: hanzod

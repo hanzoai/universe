@@ -1,0 +1,21 @@
+# Composable charts/app overlay: validator profile (BFT & threshold MPC)
+# Note: strict podAntiAffinity is also enforced directly in
+# charts/app/values/hanzo-mpc/node.yaml and
+# infra/k8s/hanzod/{mainnet,testnet}/statefulset.yaml.
+labels:
+  hanzo.ai/profile: validator
+  hanzo.ai/fault-domain-strict: "true"
+
+podLabels:
+  hanzo.ai/profile: validator
+  hanzo.ai/fault-domain-strict: "true"
+
+priorityClassName: hanzo-infra-critical
+
+pdb:
+  enabled: true
+  minAvailable: null
+  maxUnavailable: 1
+
+topologySpread:
+  enabled: false
