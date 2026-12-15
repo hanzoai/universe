@@ -18,7 +18,9 @@ describe.skipIf(!hanzodUp && !cloudUp)("04 — Local agentic loop (completion & 
     expect(info.json?.surfaces).toContain("coding");
 
     const agentRoute = info.json?.routes?.find((r) => r.prefix === "/v1/agent");
+    const devRoute = info.json?.routes?.find((r) => r.prefix === "/v1/dev");
     expect(agentRoute?.running).toBe(true);
+    expect(devRoute?.running).toBe(true);
   });
 
   it.skipIf(!cloudUp)("exercises /v1/chat/completions tool-call contract against local cloud", async () => {

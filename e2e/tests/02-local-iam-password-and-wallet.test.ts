@@ -43,6 +43,28 @@ describe.skipIf(!cloudUp)("02 — Local IAM password signup, signin, token intro
     expect(res.json?.data?.passwordHash).toBeUndefined();
   });
 
+  it("rejects wrong password on POST /v1/iam/login", async () => {
+    const res = await httpRequest<{ status?: string; msg?: string }>(
+      `${CLOUD_URL}/v1/iam/login`,
+      {
+        method: "POST",
+        body: {
+          organization: "hanzo",
+          application: IAM_CLIENT_ID,
+          clientId: IAM_CLIENT_ID,
+          username,
+          password: "WrongPassword!000",
+          type: "login",
+        },
+      },
+    );
+
+    expect([200, 400, 401, 403]).toContain(res.status);
+    if (res.status === 200) {
+      expect(res.json?.status).toBe("error");
+    }
+  });
+
   it("signs in via POST /v1/iam/login and resolves identity via GET /v1/iam/whoami", async () => {
     const loginRes = await httpRequest<{
       status?: string;
@@ -78,20 +100,29 @@ describe.skipIf(!cloudUp)("02 — Local IAM password signup, signin, token intro
     }
   });
 
-  it("supports OAuth token introspection at POST /v1/iam/oauth/introspect", async () => {
-    const tokenToCheck = accessToken || "invalid-e2e-probe-token";
-    const body = new URLSearchParams({ token: tokenToCheck }).toString();
-    const res = await httpRequest<{ active?: boolean }>(`${CLOUD_URL}/v1/iam/oauth/introspect`, {
+  it("supports OAuth token introspection at POST /v1/iam/oauth/introspect and rejects invalid tokens", async () => {
+    const invalidBody = new URLSearchParams({ token: "invalid-e2e-probe-token" }).toString();
+    const invalidRes = await httpRequest<{ active?: boolean }>(`${CLOUD_URL}/v1/iam/oauth/introspect`, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body,
+      body: invalidBody,
     });
 
-    expect([200, 401]).toContain(res.status);
-    if (res.status === 200) {
-      expect(typeof res.json?.active).toBe("boolean");
-      if (!accessToken) {
-        expect(res.json?.active).toBe(false);
+    expect([200, 401]).toContain(invalidRes.status);
+    if (invalidRes.status === 200) {
+      expect(invalidRes.json?.active).toBe(false);
+    }
+
+    if (accessToken) {
+      const validBody = new URLSearchParams({ token: accessToken }).toString();
+      const validRes = await httpRequest<{ active?: boolean }>(`${CLOUD_URL}/v1/iam/oauth/introspect`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: validBody,
+      });
+      expect([200, 401]).toContain(validRes.status);
+      if (validRes.status === 200) {
+        expect(validRes.json?.active).toBe(true);
       }
     }
   });
@@ -111,7 +142,7 @@ describe.skipIf(!cloudUp)("02 — Local IAM password signup, signin, token intro
     }
   });
 
-  it.skipIf(!appUp)("renders auth UI via @hanzo/browser when E2E_APP_URL is set", async () => {
+  it.skipIf(!appUp)("renders auth UI via @hanzo/browser CDP when E2E_APP_URL is set", async () => {
     const session = await BrowserSession.create({
       headless: true,
       mode: "cdp",

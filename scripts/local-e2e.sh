@@ -18,7 +18,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ -z "${E2E_CLOUD_URL:-}" ]]; then
+if [[ "${E2E_SKIP_LOCAL_UP:-0}" == "1" ]]; then
+  echo "[e2e] E2E_SKIP_LOCAL_UP=1; skipping local stack boot"
+elif [[ -z "${E2E_CLOUD_URL:-}" ]]; then
   EPHEMERAL_DATA="$(mktemp -d "${TMPDIR:-/tmp}/hanzo-universe-e2e.XXXXXX")"
   export CLOUD_DATA_DIR="$EPHEMERAL_DATA"
   export IAM_DEV_BOOTSTRAP="${IAM_DEV_BOOTSTRAP:-1}"
@@ -28,7 +30,7 @@ if [[ -z "${E2E_CLOUD_URL:-}" ]]; then
     STARTED_LOCAL=1
     export E2E_CLOUD_URL="http://${CLOUD_LISTEN:-127.0.0.1:8080}"
   else
-    echo "[warn] local cloud did not start; running remaining live probes (e.g., hanzod)"
+    echo "[warn] local cloud did not start; running remaining live probes (public, hanzod, chains, manifests)"
   fi
 else
   echo "[e2e] attaching to existing E2E_CLOUD_URL=${E2E_CLOUD_URL}"
