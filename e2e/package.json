@@ -7,12 +7,16 @@
   "scripts": {
     "test": "vitest run",
     "test:hanzod": "vitest run tests/03-hanzod-engine-and-tee.test.ts",
+    "test:public": "vitest run tests/05-public-gateway-and-auth.test.ts",
+    "test:chains": "vitest run tests/06-node-networks-and-rpc.test.ts",
+    "test:manifests": "vitest run tests/07-manifests-and-helm.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@hanzo/browser": "^0.1.0",
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0",
-    "vitest": "^3.0.0"
+    "vitest": "^3.0.0",
+    "yaml": "^2.7.0"
   }
 }

@@ -163,7 +163,7 @@ services:
     ports:
       - name: http
         port: 3000
-    healthz: /api/v1/ping
+    healthz: /healthz
     profiles: [distributed]
     description: Agentic workflow orchestration engine.
 
@@ -275,7 +275,7 @@ services:
         port: 9630
       - name: staking
         port: 9651
-    healthz: /ext/health
+    healthz: /v1/health
     profiles: [validator]
     description: Lux sovereign L1/C-Chain validator and archive node.
 
@@ -290,7 +290,7 @@ services:
         port: 9630
       - name: staking
         port: 9651
-    healthz: /ext/health
+    healthz: /v1/health
     profiles: [validator]
     description: Zoo network validator node.
 

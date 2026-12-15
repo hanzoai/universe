@@ -1,5 +1,5 @@
 SHELL := /usr/bin/env bash
-.PHONY: up down status e2e lint helm-check
+.PHONY: up down status e2e e2e-public e2e-hanzod e2e-chains e2e-manifests lint helm-check
 
 CLOUD_URL ?= http://127.0.0.1:8080
 HANZOD_URL ?= http://127.0.0.1:3690
@@ -36,10 +36,22 @@ status:
 e2e:
 	./scripts/local-e2e.sh
 
+e2e-public:
+	cd e2e && pnpm run test:public
+
+e2e-hanzod:
+	cd e2e && pnpm run test:hanzod
+
+e2e-chains:
+	cd e2e && pnpm run test:chains
+
+e2e-manifests:
+	cd e2e && pnpm run test:manifests
+
 lint:
 	@for f in scripts/*.sh; do bash -n "$$f"; done
-	@python3 -c 'import glob, yaml; [list(yaml.safe_load_all(open(f))) for f in ["universe.yaml", "inventory.yaml", "releases.lock.yaml", "hanzo.yml", "charts/app/Chart.yaml", "charts/app/values.yaml", "charts/hanzo-service/Chart.yaml", "charts/hanzo-service/values.yaml"] + sorted(glob.glob("values/*/*.yaml")) + sorted(glob.glob("profiles/*.yaml"))]; print("yaml ok")'
-	@! grep -rnE "hanzo[-]inc/|s[k]-[A-Za-z0-9]{20,}|gh[po]_[A-Za-z0-9]{20,}|[:]latest|[-]zap|[Pp]lay[w]right" universe.yaml inventory.yaml releases.lock.yaml Makefile hanzo.yml scripts charts values profiles e2e/tests e2e/package.json README.md
+	@python3 -c 'import glob, yaml; docs = {f: list(yaml.safe_load_all(open(f))) for f in ["universe.yaml", "inventory.yaml", "releases.lock.yaml", "hanzo.yml", "charts/app/Chart.yaml", "charts/app/values.yaml", "charts/hanzo-service/Chart.yaml", "charts/hanzo-service/values.yaml"] + sorted(glob.glob("values/*/*.yaml")) + sorted(glob.glob("profiles/*.yaml"))}; nets = docs["universe.yaml"][0].get("networks", []); assert len(nets) == 9, f"expected 9 canonical networks, got {len(nets)}"; print("yaml ok")'
+	@! grep -rnE "hanzo[-]inc/|10[.]0[.]0[.]|s[k]-[A-Za-z0-9]{20,}|gh[po]_[A-Za-z0-9]{20,}|[:]latest|[-]zap|[Pp]lay[w]right|[Pp]uppeteer|[/]api[/]" universe.yaml inventory.yaml releases.lock.yaml Makefile hanzo.yml scripts charts values profiles e2e/tests e2e/package.json README.md
 	@echo "lint ok"
 
 helm-check:
