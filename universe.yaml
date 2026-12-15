@@ -49,6 +49,7 @@ profiles:
         listen: 127.0.0.1:8080
         zapPort: 9653
         healthz: http://127.0.0.1:8080/healthz
+        readyz: http://127.0.0.1:8080/readyz
         plugins:
           - iam
           - billing
@@ -76,10 +77,16 @@ profiles:
       - name: hanzod
         listen: 127.0.0.1:3690
         healthz: http://127.0.0.1:3690/healthz
+        readyz: http://127.0.0.1:3690/readyz
         endpoints:
+          platformHealth: /v1/platform/health
+          nodeHealth: /v1/node/health
+          aiHealth: /v1/ai/health
+          aiModels: /v1/ai/models
+          aiCatalog: /v1/ai/catalog
+          devHealth: /v1/dev/health
           info: /v1/hanzod
           tee: /v1/hanzod/tee
-          catalog: /v1/engine/catalog
           reconcile: /v1/reconcile
       - name: app
         repo: github.com/hanzoai/app
@@ -213,3 +220,78 @@ charts:
         profile: reseller
         values:
           - values/ha/reseller.yaml
+
+# Canonical 9-environment multi-client node registry (lux, hanzo, zoo × mainnet, testnet, devnet).
+networks:
+  - id: lux-mainnet
+    family: lux
+    environment: mainnet
+    networkId: 1
+    chainId: 96369
+    client: luxd
+    releaseKey: luxd
+    rpcUrl: https://api.lux.network/v1/bc/C/rpc
+  - id: lux-testnet
+    family: lux
+    environment: testnet
+    networkId: 2
+    chainId: 96368
+    client: luxd
+    releaseKey: luxd
+    rpcUrl: https://api.lux.network/testnet/v1/bc/C/rpc
+  - id: lux-devnet
+    family: lux
+    environment: devnet
+    networkId: 3
+    chainId: 96367
+    client: luxd
+    releaseKey: luxd
+    rpcUrl: https://api.lux-dev.network/v1/bc/C/rpc
+  - id: hanzo-mainnet
+    family: hanzo
+    environment: mainnet
+    networkId: 1
+    chainId: 36963
+    client: hanzod
+    releaseKey: hanzod
+    rpcUrl: https://api.hanzo.network/v1/bc/C/rpc
+  - id: hanzo-testnet
+    family: hanzo
+    environment: testnet
+    networkId: 2
+    chainId: 36962
+    client: hanzod
+    releaseKey: hanzod
+    rpcUrl: https://api.hanzo-test.network/v1/bc/C/rpc
+  - id: hanzo-devnet
+    family: hanzo
+    environment: devnet
+    networkId: 3
+    chainId: 36964
+    client: hanzod
+    releaseKey: hanzod
+    rpcUrl: https://api.hanzo-dev.network/v1/bc/C/rpc
+  - id: zoo-mainnet
+    family: zoo
+    environment: mainnet
+    networkId: 1
+    chainId: 200200
+    client: zood
+    releaseKey: zood
+    rpcUrl: https://api.zoo.network/v1/bc/C/rpc
+  - id: zoo-testnet
+    family: zoo
+    environment: testnet
+    networkId: 2
+    chainId: 200201
+    client: zood
+    releaseKey: zood
+    rpcUrl: https://api.zoo-test.network/v1/bc/C/rpc
+  - id: zoo-devnet
+    family: zoo
+    environment: devnet
+    networkId: 3
+    chainId: 200202
+    client: zood
+    releaseKey: zood
+    rpcUrl: https://api.zoo-dev.network/v1/bc/C/rpc

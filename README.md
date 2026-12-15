@@ -93,10 +93,13 @@ helm template reseller charts/app -f values/ha/reseller.yaml
 
 Uses **Vitest** and **`@hanzo/browser`** (native CDP/ZAP automation):
 
-- `e2e/tests/01-cloud-health-and-plugins.test.ts` — `/healthz`, OIDC discovery, `/v1/iam/auth/methods`, and core `/v1/*` plugin routes.
-- `e2e/tests/02-local-iam-password-and-wallet.test.ts` — local password signup, login, token introspection, wallet nonce, and `@hanzo/browser` auth UI verification.
-- `e2e/tests/03-hanzod-engine-and-tee.test.ts` — live `hanzod` (`127.0.0.1:3690`), fail-closed `/v1/hanzod/tee` (`public` vs `confidential-tee-io`), and `/v1/engine/catalog`.
+- `e2e/tests/01-cloud-health-and-plugins.test.ts` — local `/healthz`, `/readyz`, OIDC/JWKS discovery, `/v1/iam/auth/methods`, canonical `/v1/<svc>` plugins, and fail-closed auth checks.
+- `e2e/tests/02-local-iam-password-and-wallet.test.ts` — local password signup, invalid-password rejection, login, token introspection, wallet capability, and `@hanzo/browser` CDP auth UI verification.
+- `e2e/tests/03-hanzod-engine-and-tee.test.ts` — live `hanzod` (`127.0.0.1:3690`), `/healthz`, `/readyz`, `/v1/platform/health`, `/v1/node/health`, `/v1/ai/health`, `/v1/ai/models`, `/v1/dev/health`, fail-closed `/v1/hanzod/tee`, and bearer enforcement on privileged routes.
 - `e2e/tests/04-agentic-loop.test.ts` — local agentic completion and tool-execution loop against `hanzod` / `hanzoai/cloud`.
+- `e2e/tests/05-public-gateway-and-auth.test.ts` — live public endpoint verification (`api.hanzo.ai`, `hanzo.ai`, `hanzo.id`, `kms.hanzo.ai`, `hanzo.app`), canonical `/v1/<svc>` contracts, and 401/403 negative auth enforcement.
+- `e2e/tests/06-node-networks-and-rpc.test.ts` — canonical 9-environment multi-client node registry (`lux`, `hanzo`, `zoo` × `mainnet`, `testnet`, `devnet`) and live EVM JSON-RPC schema verification (`eth_chainId`, `net_version`, `eth_blockNumber`).
+- `e2e/tests/07-manifests-and-helm.test.ts` — offline YAML, inventory, release lock, HIP-0119 path hygiene, and Helm chart lint/template validation.
 
 ## License
 

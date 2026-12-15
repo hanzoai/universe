@@ -15,14 +15,16 @@ test:
         echo "helm not installed on runner; skipping helm-check"
       fi
 
-  - name: e2e-typecheck
+  - name: e2e-typecheck-and-manifests
     run: |
       set -euo pipefail
       cd e2e
       if command -v pnpm >/dev/null 2>&1; then
         pnpm install --no-frozen-lockfile
         pnpm run typecheck
+        pnpm run test:manifests
       elif command -v npm >/dev/null 2>&1; then
         npm install --no-audit --no-fund
         npm run typecheck
+        npm run test:manifests
       fi
