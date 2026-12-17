@@ -1,0 +1,138 @@
+# Immutable release pins for Hanzo Universe.
+# Every entry is either a digest-pinned OCI image or explicit sourceOnly: true.
+releases:
+  cloud:
+    repo: ghcr.io/hanzoai/cloud
+    tag: "1.801.613"
+    digest: sha256:ea418959784a7924dda2d89789b51bcb820efe15a5374c0c610065e5bab74e6e
+    source: github.com/hanzoai/cloud
+
+  operator:
+    repo: ghcr.io/hanzoai/operator
+    tag: "1.0.32"
+    digest: sha256:df6087a2de1994d2fd621da53b781ad29584fb916b18b7bbb2e9a798fcc3bd1a
+    source: github.com/hanzoai/operator
+
+  sql:
+    repo: ghcr.io/hanzoai/sql
+    tag: "18.0.15"
+    digest: sha256:3382b913e5be85556cc09ef04febb89cdfad6c6ea8b3b681a26d38205c0ef2e9
+    source: github.com/hanzoai/sql
+
+  kv:
+    repo: ghcr.io/hanzoai/kv
+    tag: "9.2.1"
+    digest: sha256:2b75c475b3d49abf54f7d608f21a44482b571792acbbaf140689bfaedf941b08
+    source: github.com/hanzoai/kv
+
+  s3:
+    repo: ghcr.io/hanzoai/s3
+    tag: "v1.0.49"
+    digest: sha256:e05bf15c4485de17d68a914514e98b3b52010c36bfeb11c9fafb4cddd4dbb1a4
+    source: github.com/hanzoai/s3
+
+  pubsub:
+    repo: ghcr.io/hanzoai/pubsub
+    tag: "1.5.1"
+    digest: sha256:c46f84fa3b4be831503ac7cc9eef56e3ae141a78b43144d623962a4a892b7919
+    source: github.com/hanzoai/pubsub
+
+  git:
+    repo: ghcr.io/hanzoai/git
+    tag: "1.28.5"
+    digest: sha256:396eaa71645e83893913f900bc09829a0627404e945912fa9926f06f0cc418ee
+    source: github.com/hanzoai/git
+
+  ingress:
+    repo: ghcr.io/hanzoai/ingress
+    tag: "v1.10.29"
+    digest: sha256:d4e1321ea78d47db83e20ff06f9eac8d93df7a86b51f6e0b1ed648fa154ff4e5
+    source: github.com/hanzoai/ingress
+
+  edge:
+    repo: ghcr.io/hanzoai/edge
+    tag: "2026.12.2"
+    digest: sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    source: github.com/hanzoai/edge
+
+  cd:
+    repo: ghcr.io/hanzoai/cd
+    tag: "3.7.11"
+    digest: sha256:28d8b68036cae86e8c24832a9ce44e8891e5268c2a67c322d5813a6f25ff2278
+    source: github.com/hanzoai/cd
+
+  datastore:
+    repo: ghcr.io/hanzoai/datastore-26.2
+    tag: "26.2.7"
+    digest: sha256:00a0dcf611f442b96ca2a79cab01c273ec04d22733eb43513ca10af381c9460e
+    source: github.com/hanzoai/datastore
+
+  flow:
+    repo: ghcr.io/hanzoai/flow
+    tag: "1.8.16"
+    digest: sha256:076627aaa6ce42668955d90e7c856152aa87b50b68abab42d926e252e0b79bbb
+    source: github.com/hanzoai/flow
+
+  post:
+    repo: ghcr.io/hanzoai/post
+    tag: "2.0.0"
+    digest: sha256:2498a9023aee58cb80880248bb416c74112cbb017ac77ed7aba204c861b1e5a6
+    source: github.com/hanzoai/post
+
+  visor:
+    repo: ghcr.io/hanzoai/visor
+    tag: "1.108.53"
+    digest: sha256:f8f8f5cd1d84abdc5fbfcde25dd54863f46cbe192f7f316258daf8f844bf6a15
+    source: github.com/hanzoai/visor
+
+  hanzod:
+    repo: ghcr.io/hanzoai/node
+    tag: "v0.2.5"
+    digest: sha256:e5d1ee0c01e21b7dadfb18333490c949fcf0b5e0e198ba5bbb32dd1dfa3d6368
+    source: github.com/hanzoai/node
+
+  luxd:
+    repo: ghcr.io/luxfi/node
+    tag: "1.37.9"
+    digest: sha256:66d420cf74de5a2bc54741ea3f26280c25505794dde08c18d87203312aaa6adb
+    source: github.com/luxfi/node
+
+  zood:
+    repo: ghcr.io/zooai/node
+    tag: "v0.1.6"
+    digest: sha256:d54fd44a998c7e9ba4cd17be68ebbb4c4abdbe93ff66626f249a36980c7c6766
+    source: github.com/zooai/node
+
+  mpc:
+    repo: ghcr.io/luxfi/mpc
+    tag: "v1.17.32"
+    digest: sha256:0e13d72f25c80c696ab2acf1fe6550014339de78e10ff30eaecba3f3aaa47f29
+    source: github.com/luxfi/mpc
+
+  bridge:
+    repo: ghcr.io/luxfi/bridge
+    tag: "v1.2.9"
+    digest: sha256:fcbb2562f11106a44618d61aa43596ad4ddf9ac57dfd363bd5af2780360603b8
+    source: github.com/luxfi/bridge
+
+  explorer:
+    repo: ghcr.io/luxfi/explorer
+    tag: "1.5.59"
+    digest: sha256:86bb800bffb3d576c920ab4360e78952a6e7b7d9ad9a3eadc60e216bc0addab3
+    source: github.com/luxfi/explorer
+
+  engine:
+    repo: ghcr.io/hanzoai/engine
+    tag: "1.7.121"
+    digest: sha256:d6ae0dc892d90229be48292b39000c13e179c6082cd0428896fa210e61796b0e
+    source: github.com/hanzoai/engine
+
+  zen-router:
+    repo: ghcr.io/hanzoai/zen
+    tag: "v1.4.55"
+    digest: sha256:9b69ddb45a14b260df23ec2bacc608bf15317faf00fd38e067aac70cbe45115e
+    source: github.com/hanzoai/zen
+
+  kai:
+    sourceOnly: true
+    source: github.com/hanzoai/kai

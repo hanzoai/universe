@@ -1,7 +1,7 @@
 {{- $target := default "all" .Values.renderTarget -}}
 {{- if or (eq $target "kubernetes") (eq $target "all") -}}
 {{- range $name, $svc := .Values.services }}
-{{- if ne $svc.enabled false }}
+{{- if and (ne $svc.enabled false) (not $svc.sourceOnly) }}
 {{- $kind := default "Deployment" $svc.kind }}
 {{- $replicas := default 1 $svc.replicas }}
 {{- $ctx := dict "root" $ "name" $name "svc" $svc }}
@@ -12,7 +12,7 @@ metadata:
   name: {{ $name }}
   namespace: {{ default $.Values.namespace $svc.namespace }}
   labels:
-    {{- include "hanzo-service.labels" $ctx | nindent 4 }}
+    {{- include "service.labels" $ctx | nindent 4 }}
 spec:
   {{- if eq $kind "StatefulSet" }}
   serviceName: {{ $name }}
@@ -20,11 +20,11 @@ spec:
   replicas: {{ $replicas }}
   selector:
     matchLabels:
-      {{- include "hanzo-service.selectorLabels" $ctx | nindent 6 }}
+      {{- include "service.selectorLabels" $ctx | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "hanzo-service.selectorLabels" $ctx | nindent 8 }}
+        {{- include "service.selectorLabels" $ctx | nindent 8 }}
         {{- with $svc.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -38,7 +38,7 @@ spec:
       {{- end }}
       containers:
         - name: {{ $name }}
-          image: {{ include "hanzo-service.imageRef" $svc.image | quote }}
+          image: {{ include "service.imageRef" $svc.image | quote }}
           imagePullPolicy: {{ default $.Values.defaults.pullPolicy ($svc.image).pullPolicy }}
           {{- with $svc.command }}
           command:
@@ -158,11 +158,11 @@ metadata:
   name: {{ $name }}
   namespace: {{ default $.Values.namespace $svc.namespace }}
   labels:
-    {{- include "hanzo-service.labels" $ctx | nindent 4 }}
+    {{- include "service.labels" $ctx | nindent 4 }}
 spec:
   type: {{ default "ClusterIP" ($svc.service).type }}
   selector:
-    {{- include "hanzo-service.selectorLabels" $ctx | nindent 4 }}
+    {{- include "service.selectorLabels" $ctx | nindent 4 }}
   ports:
     {{- range $svc.ports }}
     - name: {{ .name }}
@@ -185,7 +185,7 @@ metadata:
   name: {{ $name }}-config
   namespace: {{ default $.Values.namespace $svc.namespace }}
   labels:
-    {{- include "hanzo-service.labels" $ctx | nindent 4 }}
+    {{- include "service.labels" $ctx | nindent 4 }}
 data:
   {{- range $k, $v := $svc.configFiles }}
   {{ $k }}: |-
@@ -200,7 +200,7 @@ metadata:
   name: {{ $name }}
   namespace: {{ default $.Values.namespace $svc.namespace }}
   labels:
-    {{- include "hanzo-service.labels" $ctx | nindent 4 }}
+    {{- include "service.labels" $ctx | nindent 4 }}
 spec:
   ingressClassName: {{ default $.Values.defaults.ingressClassName $svc.ingress.className }}
   rules:
@@ -227,12 +227,12 @@ metadata:
   name: {{ $name }}
   namespace: {{ default $.Values.namespace $svc.namespace }}
   labels:
-    {{- include "hanzo-service.labels" $ctx | nindent 4 }}
+    {{- include "service.labels" $ctx | nindent 4 }}
 spec:
   minAvailable: {{ default 1 $svc.pdb.minAvailable }}
   selector:
     matchLabels:
-      {{- include "hanzo-service.selectorLabels" $ctx | nindent 6 }}
+      {{- include "service.selectorLabels" $ctx | nindent 6 }}
 {{- end }}
 {{- end }}
 {{- end }}
