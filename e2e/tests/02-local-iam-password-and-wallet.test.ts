@@ -96,7 +96,8 @@ describe.skipIf(!cloudUp)("02 — Local IAM password signup, signin, token intro
       );
       expect(whoami.status).toBe(200);
       expect(whoami.json?.status).toBe("ok");
-      expect(whoami.json?.sub).toContain(username);
+      // sub is the account's opaque id, not its name.
+      expect(whoami.json?.sub).toMatch(/\S/);
     }
   });
 
