@@ -19,13 +19,13 @@ services:
     args:
       - --listen=:8080
       - --data-dir=/data
-      - --iam-issuer=https://hanzo.ai
+      - --iam-issuer=http://127.0.0.1:8080
     env:
       CLOUD_BRAND: hanzo
       CLOUD_DATA_DIR: /data
       CLOUD_STORAGE_ENGINE: sqlite
-      CLOUD_IAM_ISSUER: https://hanzo.ai
-      CLOUD_API_URL: https://api.hanzo.ai
+      CLOUD_IAM_ISSUER: http://127.0.0.1:8080
+      CLOUD_API_URL: http://127.0.0.1:8080
       CLOUD_LISTEN: :8080
       CLOUD_ZAP_LISTEN: 127.0.0.1:9653
       CLOUD_PLUGINS: iam,billing,commerce,marketplace,affiliate,referrals,authors,domain,compute,blueprint,deploy,payout,platform,s3,git,ai,agent,tasks,team,bot,code,base,flag

@@ -1,49 +1,22 @@
 SHELL := /usr/bin/env bash
-.PHONY: up down status e2e e2e-public e2e-hanzod e2e-chains e2e-manifests lint helm-check
-
-CLOUD_URL ?= http://127.0.0.1:8080
-HANZOD_URL ?= http://127.0.0.1:3690
-APP_URL ?= http://127.0.0.1:3000
+.PHONY: up down status e2e e2e-live e2e-manifests lint helm-check
 
 up:
-	./scripts/local-up.sh
+	./scripts/local.sh up
 
 down:
-	./scripts/local-down.sh
+	./scripts/local.sh down
 
 status:
-	@echo "== Hanzo Universe (OSS) local status =="
-	@for pidfile in .hanzo/run/*.pid; do \
-		[ -e "$$pidfile" ] || continue; \
-		name=$$(basename "$$pidfile" .pid); \
-		pid=$$(cat "$$pidfile"); \
-		if kill -0 "$$pid" 2>/dev/null; then \
-			echo "  [up]   $$name (pid $$pid)"; \
-		else \
-			echo "  [down] $$name (stale pid $$pid)"; \
-		fi; \
-	done
-	@curl --noproxy '*' -fsS "$(CLOUD_URL)/healthz" >/dev/null 2>&1 \
-		&& echo "  [ok]   cloud  $(CLOUD_URL)/healthz" \
-		|| echo "  [off]  cloud  $(CLOUD_URL)/healthz"
-	@curl --noproxy '*' -fsS "$(HANZOD_URL)/healthz" >/dev/null 2>&1 \
-		&& echo "  [ok]   hanzod $(HANZOD_URL)/healthz" \
-		|| echo "  [off]  hanzod $(HANZOD_URL)/healthz"
-	@curl --noproxy '*' -fsS "$(APP_URL)/" >/dev/null 2>&1 \
-		&& echo "  [ok]   app    $(APP_URL)/" \
-		|| echo "  [off]  app    $(APP_URL)/"
+	./scripts/local.sh status
 
+# Local checks only: they talk to the stack on this machine and read the repo.
 e2e:
-	./scripts/local-e2e.sh
+	./scripts/local.sh e2e
 
-e2e-public:
-	cd e2e && pnpm run test:public
-
-e2e-hanzod:
-	cd e2e && pnpm run test:hanzod
-
-e2e-chains:
-	cd e2e && pnpm run test:chains
+# Checks against the public internet (api, web, id, kms, chain RPC). Opt in.
+e2e-live:
+	cd e2e && pnpm run test:live
 
 e2e-manifests:
 	cd e2e && pnpm run test:manifests

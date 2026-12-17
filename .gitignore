@@ -1,6 +1,5 @@
 # Local runtime & state
-.hanzo/run/
-.hanzo/data/
+.hanzo/
 *.db
 *.db-shm
 *.db-wal

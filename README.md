@@ -1,6 +1,34 @@
-# Hanzo Universe (OSS)
+# Hanzo Universe
 
-Open-source declarative stack for running, launching, and reselling the full Hanzo sovereign cloud — locally (Dockerless, embedded SQLite, native ZAP) or in multi-node high availability (`hanzoai/k8s` / `k3s` + `hanzod`), with pinned semver images, self-contained Helm charts, and a `@hanzo/browser` + Vitest agentic E2E suite.
+The whole Hanzo cloud on one machine. Sign-in, API, data and the agent engine, all local, nothing sent to anyone.
+
+```bash
+make up        # build and start it (first run builds from source, a few minutes)
+make status    # what is running, and how much memory it takes
+make e2e       # check it works
+make down      # stop it
+```
+
+You need Go 1.27+ and git. No Docker, no account, no keys.
+
+## What you get
+
+| | Where | Needs |
+|---|---|---|
+| Cloud: API, sign-in (IAM), keys (KMS), storage, agents, billing | `http://127.0.0.1:8080` | Go |
+| Data: embedded SQLite under `.hanzo/data` | local disk | nothing |
+| `hanzod`: the local engine | `http://127.0.0.1:3690` | `hanzod` installed (`npm i -g hanzo`); skipped if missing |
+| Web app | `http://127.0.0.1:3000` | `APP_DIR=<web app checkout>`; skipped if unset |
+
+Sign-in is served by the local cloud itself, so the issuer is `http://127.0.0.1:8080`. Change the port with `PORT=9000 make up`; the stack uses that port and the six after it.
+
+`make up` fetches [`hanzoai/cloud`](https://github.com/hanzoai/cloud) at the version in [`releases.lock.yaml`](./releases.lock.yaml) into `.hanzo/cloud`, builds the host and the apps listed in `APPS`, and starts it. Data, logs and process ids live in `.hanzo/`. Use `CLOUD_BIN=<path>` to run a binary you built yourself.
+
+Everything is one script: [`scripts/local.sh`](./scripts/local.sh).
+
+## Deploy it for real
+
+The same pinned releases run on a cluster. Charts, profiles and overlays below.
 
 ## Pinned Images & Native ZAP Ports
 
@@ -16,22 +44,6 @@ All images use immutable semver tags with native ZAP built directly into each se
 | Cloud | `ghcr.io/hanzoai/cloud:1.801.613` | `:9653` | [`values/ha/cloud.yaml`](./values/ha/cloud.yaml) |
 | Ingress | `ghcr.io/hanzoai/ingress:1.10.21` | — | [`values/ha/ingress.yaml`](./values/ha/ingress.yaml) |
 | Reseller | `ghcr.io/hanzoai/cloud:1.801.613` | `:9653` | [`values/ha/reseller.yaml`](./values/ha/reseller.yaml) |
-
-## Quickstart (Local Sovereign Stack)
-
-```bash
-# Boot local Dockerless sovereign stack (embedded SQLite + IAM_DEV_BOOTSTRAP=1)
-make up
-
-# Check health & PIDs
-make status
-
-# Run Vitest + @hanzo/browser agentic E2E suite
-make e2e
-
-# Tear down local stack
-make down
-```
 
 ## Launch & Resell Your Own Cloud (`hanzoai/k8s` + `hanzod`)
 
@@ -91,7 +103,7 @@ helm template reseller charts/app -f values/ha/reseller.yaml
 
 ## Agentic E2E Suite (`e2e/`)
 
-Uses **Vitest** and **`@hanzo/browser`** (native CDP/ZAP automation):
+`make e2e` runs tests 01 to 04 and 07 against the local stack. `make e2e-live` runs 05 and 06 against the public internet (opt in):
 
 - `e2e/tests/01-cloud-health-and-plugins.test.ts` — local `/healthz`, `/readyz`, OIDC/JWKS discovery, `/v1/iam/auth/methods`, canonical `/v1/<svc>` plugins, and fail-closed auth checks.
 - `e2e/tests/02-local-iam-password-and-wallet.test.ts` — local password signup, invalid-password rejection, login, token introspection, wallet capability, and `@hanzo/browser` CDP auth UI verification.
