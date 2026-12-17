@@ -1,6 +1,59 @@
-# Hanzo Universe (OSS)
+# Hanzo Universe
 
-Open-source declarative stack for running, launching, and reselling the full Hanzo sovereign cloud — locally (Dockerless, embedded SQLite, native ZAP) or in multi-node high availability (`hanzoai/k8s` / `k3s` + `hanzod`), with pinned semver images, self-contained Helm charts, and a `@hanzo/browser` + Vitest agentic E2E suite.
+The whole Hanzo cloud on one machine. Sign-in, API, data and every app, all local, nothing sent to anyone.
+
+```bash
+make up        # build and start it (first run builds from source, a few minutes)
+make status    # what is running, and how much memory it takes
+make apps      # one read on every app: which answer, which refuse, which fail
+make e2e       # check it works
+make down      # stop it
+```
+
+You need Go 1.27+ and git. No Docker, no account, no keys.
+
+## What starts
+
+`make up` builds [`hanzoai/cloud`](https://github.com/hanzoai/cloud) at the version in [`releases.lock.yaml`](./releases.lock.yaml) and starts it. The list of apps comes from that source, not from this repo: 139 at the pinned version.
+
+| | What happens |
+|---|---|
+| Host | Starts at `make up`, on `http://127.0.0.1:8080`. Sign-in (IAM) is served by it, so the issuer is local. |
+| 29 apps | Start at `make up`: the ones the host needs running (iam, ai, kms, s3, platform and others). |
+| 108 other apps | Start on their first request, stop after 15 minutes idle. `make apps` touches each once. |
+| `company`, `dataroom` | Not built. Their source needs private modules. |
+| `ml` | Built, refuses with 503 until a Kubernetes cluster with KServe is reachable. |
+| `bot` (served by `team`) | Built, refuses with 503 "signing secret not configured" until `SERVER_SECRET_REF` names a secret in KMS. |
+| `ai` completions | Need a provider key. Without one they refuse. |
+| `hanzod` | Starts if installed (`npm i -g hanzo`); left alone if already running; skipped otherwise. |
+| Web app | Starts only with `APP_DIR=<web app checkout>`. |
+| Data | SQLite under `.hanzo/data`. The store key and the object store admin key are made on first run and kept there. |
+
+`make apps` on the pinned version: 135 answer, 2 refuse (`ml`, `bot`, each with its reason), 2 absent (`company`, `dataroom`), 0 fail. An app that needs sign-in answers 401 from the host, which counts as answering and may not start the app: 83 processes were running afterwards.
+
+## What it costs
+
+Measured on an Apple silicon Mac, 2 build jobs, a busy machine:
+
+| | Every app | `APPS="iam audit ai"` |
+|---|---|---|
+| Build (modules already downloaded) | 3 min (137 apps) | 17 s |
+| Disk | 0.5 GB | 0.14 GB |
+| Memory at start | 4.2 GB (29 processes) | 0.4 GB (3 processes) |
+| Memory with every app touched | 11.6 GB (83 processes) | n/a |
+
+The apps are one multi-call binary (cloud's own `cmd/fleet`), each still run as its own process. One binary per app would be about 9 GB (24 apps built that way took 1.6 GB). If your machine has under 16 GB, choose fewer: `APPS="iam audit ai" make up`. The `ai` app is always added, since readiness depends on it. With fewer apps, two checks in `make e2e` that look for the other apps fail by design.
+
+## More
+
+- `PORT=9000 make up` moves the stack to that port and the six after it.
+- `CLOUD_BIN=<path>` runs a host you built yourself. `HANZO_CLOUD_DIR=<path>` builds from your own checkout.
+- Data, logs and process ids live in `.hanzo/`. `make down` stops only what `make up` started.
+- It is all one script: [`scripts/local.sh`](./scripts/local.sh).
+
+## Deploy it for real
+
+The same pinned releases run on a cluster. Charts, profiles and overlays below.
 
 ## Pinned Images & Native ZAP Ports
 
@@ -16,22 +69,6 @@ All images use immutable semver tags with native ZAP built directly into each se
 | Cloud | `ghcr.io/hanzoai/cloud:1.801.613` | `:9653` | [`values/ha/cloud.yaml`](./values/ha/cloud.yaml) |
 | Ingress | `ghcr.io/hanzoai/ingress:1.10.21` | — | [`values/ha/ingress.yaml`](./values/ha/ingress.yaml) |
 | Reseller | `ghcr.io/hanzoai/cloud:1.801.613` | `:9653` | [`values/ha/reseller.yaml`](./values/ha/reseller.yaml) |
-
-## Quickstart (Local Sovereign Stack)
-
-```bash
-# Boot local Dockerless sovereign stack (embedded SQLite + IAM_DEV_BOOTSTRAP=1)
-make up
-
-# Check health & PIDs
-make status
-
-# Run Vitest + @hanzo/browser agentic E2E suite
-make e2e
-
-# Tear down local stack
-make down
-```
 
 ## Launch & Resell Your Own Cloud (`hanzoai/k8s` + `hanzod`)
 
@@ -91,7 +128,7 @@ helm template reseller charts/app -f values/ha/reseller.yaml
 
 ## Agentic E2E Suite (`e2e/`)
 
-Uses **Vitest** and **`@hanzo/browser`** (native CDP/ZAP automation):
+`make e2e` runs tests 01 to 04 and 07 against the local stack. `make e2e-live` runs 05 and 06 against the public internet (opt in):
 
 - `e2e/tests/01-cloud-health-and-plugins.test.ts` — local `/healthz`, `/readyz`, OIDC/JWKS discovery, `/v1/iam/auth/methods`, canonical `/v1/<svc>` plugins, and fail-closed auth checks.
 - `e2e/tests/02-local-iam-password-and-wallet.test.ts` — local password signup, invalid-password rejection, login, token introspection, wallet capability, and `@hanzo/browser` CDP auth UI verification.
