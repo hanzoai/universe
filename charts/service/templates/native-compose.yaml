@@ -14,14 +14,14 @@ data:
     name: hanzo-{{ .Values.profile | default "default" }}
     services:
     {{- range $name, $svc := .Values.services }}
-    {{- if ne $svc.enabled false }}
+    {{- if and (ne $svc.enabled false) (not $svc.sourceOnly) }}
     {{- $ctx := dict "root" $ "name" $name "svc" $svc }}
-    {{- include "hanzo-service.composeService" $ctx | nindent 6 }}
+    {{- include "service.composeService" $ctx | nindent 6 }}
     {{- end }}
     {{- end }}
     volumes:
     {{- range $name, $svc := .Values.services }}
-    {{- if and (ne $svc.enabled false) ($svc.persistence).enabled }}
+    {{- if and (ne $svc.enabled false) (not $svc.sourceOnly) ($svc.persistence).enabled }}
       {{ $name }}-data: {}
     {{- end }}
     {{- end }}

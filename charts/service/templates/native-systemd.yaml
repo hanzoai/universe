@@ -14,7 +14,7 @@ data:
   {{- if ne $svc.enabled false }}
   {{- $ctx := dict "root" $ "name" $name "svc" $svc }}
   hanzo-{{ $name }}.service: |
-    {{- include "hanzo-service.systemdUnit" $ctx | nindent 4 }}
+    {{- include "service.systemdUnit" $ctx | nindent 4 }}
   {{- end }}
   {{- end }}
 {{- end }}

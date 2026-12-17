@@ -1,21 +1,13 @@
 # Profile: reseller
-# Composable white-label partner reseller cloud overlay (custom brand, 15% recurring affiliate, x402).
-# Compose with: helm template partner charts/hanzo-service -f profiles/ha.yaml -f profiles/reseller.yaml
+# White-label multi-tenant partner reseller cloud overlay.
 profile: reseller
-renderTarget: all
 namespace: hanzo
-
 capabilities:
   reseller: true
 
 services:
   reseller:
-    kind: Deployment
     replicas: 2
-    binary: /usr/local/bin/hanzo-cloud
-    image:
-      repository: ghcr.io/hanzoai/cloud
-      tag: "1.801.613"
     args:
       - --listen=:8080
       - --iam-issuer=https://id.partner.example
@@ -45,9 +37,6 @@ services:
       - secretRef:
           name: reseller-x402-credentials
           optional: true
-    ports:
-      - name: http
-        containerPort: 8080
     pdb:
       enabled: true
       minAvailable: 1
@@ -60,12 +49,3 @@ services:
             - path: /v1
               pathType: Prefix
               portName: http
-    probes:
-      liveness:
-        enabled: true
-        path: /healthz
-        port: http
-      readiness:
-        enabled: true
-        path: /healthz
-        port: http

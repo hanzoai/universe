@@ -1,0 +1,253 @@
+# Canonical service definitions for Hanzo Universe.
+# Every service binds a ReleaseId from releases.yaml; profiles supply runtime deltas only.
+services:
+  cloud:
+    release: cloud
+    kind: Deployment
+    binary: /usr/local/bin/hanzo-cloud
+    ports:
+      - name: http
+        port: 8080
+    zapPort: 9653
+    healthz: /healthz
+
+  hanzod:
+    release: hanzod
+    kind: StatefulSet
+    binary: /usr/local/bin/hanzod
+    ports:
+      - name: http
+        port: 3690
+      - name: p2p
+        port: 3691
+      - name: consensus
+        port: 2379
+    healthz: /healthz
+
+  operator:
+    release: operator
+    kind: Deployment
+    binary: /usr/local/bin/hanzo-operator
+    ports:
+      - name: http
+        port: 8080
+    healthz: /healthz
+
+  sql:
+    release: sql
+    kind: StatefulSet
+    binary: /usr/local/bin/hanzo-sql
+    ports:
+      - name: sql
+        port: 5432
+    zapPort: 9651
+    healthz: tcp:zap
+
+  kv:
+    release: kv
+    kind: StatefulSet
+    binary: /usr/local/bin/hanzo-kv
+    ports:
+      - name: kv
+        port: 6379
+    zapPort: 9653
+    healthz: tcp:zap
+
+  s3:
+    release: s3
+    kind: StatefulSet
+    binary: /usr/local/bin/hanzo-s3
+    ports:
+      - name: http
+        port: 8333
+      - name: master
+        port: 9333
+      - name: filer
+        port: 8888
+    zapPort: 18901
+    healthz: tcp:zap
+
+  pubsub:
+    release: pubsub
+    kind: StatefulSet
+    binary: /usr/local/bin/hanzo-pubsub
+    ports:
+      - name: client
+        port: 4222
+      - name: cluster
+        port: 6222
+      - name: monitor
+        port: 8222
+    healthz: monitor:/healthz
+
+  git:
+    release: git
+    kind: StatefulSet
+    binary: /usr/local/bin/hanzo-git
+    ports:
+      - name: http
+        port: 3000
+      - name: ssh
+        port: 2222
+    healthz: /v1/version
+
+  ingress:
+    release: ingress
+    kind: Deployment
+    binary: /usr/local/bin/hanzo-ingress
+    ports:
+      - name: http
+        port: 8080
+      - name: https
+        port: 8443
+    healthz: /healthz
+
+  edge:
+    release: edge
+    kind: Deployment
+    binary: /usr/local/bin/hanzo-edge
+    ports:
+      - name: http
+        port: 8080
+      - name: metrics
+        port: 9100
+    healthz: /healthz
+
+  cd:
+    release: cd
+    kind: Deployment
+    binary: /usr/local/bin/hanzocd
+    ports:
+      - name: http
+        port: 8080
+    healthz: /healthz
+
+  datastore:
+    release: datastore
+    kind: StatefulSet
+    binary: /usr/local/bin/hanzo-datastore
+    ports:
+      - name: http
+        port: 8123
+      - name: native
+        port: 9000
+    healthz: /ping
+
+  flow:
+    release: flow
+    kind: Deployment
+    binary: /usr/local/bin/hanzo-flow
+    ports:
+      - name: http
+        port: 3000
+    healthz: /healthz
+
+  post:
+    release: post
+    kind: Deployment
+    binary: /usr/local/bin/hanzo-post
+    ports:
+      - name: http
+        port: 3000
+    healthz: /healthz
+
+  visor:
+    release: visor
+    kind: Deployment
+    binary: /usr/local/bin/hanzo-visor
+    ports:
+      - name: http
+        port: 8080
+    healthz: /healthz
+
+  engine:
+    release: engine
+    kind: Deployment
+    binary: /usr/local/bin/hanzo-engine
+    ports:
+      - name: http
+        port: 4100
+      - name: api
+        port: 1234
+    healthz: /healthz
+
+  zen-router:
+    release: zen-router
+    kind: Deployment
+    binary: /usr/local/bin/hanzo-router
+    ports:
+      - name: http
+        port: 4101
+      - name: pool
+        port: 1235
+    healthz: /healthz
+
+  kai:
+    release: kai
+    kind: Deployment
+    binary: /usr/local/bin/hanzo-kai
+    ports:
+      - name: http
+        port: 8082
+    healthz: /healthz
+
+  mpc:
+    release: mpc
+    kind: StatefulSet
+    binary: /usr/local/bin/lux-mpc
+    ports:
+      - name: http
+        port: 8080
+      - name: p2p
+        port: 9000
+    healthz: /healthz
+
+  luxd:
+    release: luxd
+    kind: StatefulSet
+    binary: /usr/local/bin/luxd
+    ports:
+      - name: http
+        port: 9630
+      - name: staking
+        port: 9651
+    healthz: /v1/health
+
+  zood:
+    release: zood
+    kind: StatefulSet
+    binary: /usr/local/bin/zood
+    ports:
+      - name: http
+        port: 9630
+      - name: staking
+        port: 9651
+    healthz: /v1/health
+
+  explorer:
+    release: explorer
+    kind: Deployment
+    binary: /usr/local/bin/lux-explorer
+    ports:
+      - name: http
+        port: 4000
+    healthz: /healthz
+
+  bridge:
+    release: bridge
+    kind: Deployment
+    binary: /usr/local/bin/lux-bridge
+    ports:
+      - name: http
+        port: 8080
+    healthz: /healthz
+
+  reseller:
+    release: cloud
+    kind: Deployment
+    binary: /usr/local/bin/hanzo-cloud
+    ports:
+      - name: http
+        port: 8080
+    zapPort: 9653
+    healthz: /healthz

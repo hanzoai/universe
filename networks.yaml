@@ -1,0 +1,52 @@
+# Canonical 3x3 network registry: (lux | hanzo | zoo) x (mainnet | testnet | devnet).
+networks:
+  lux:
+    mainnet:
+      networkId: 1
+      chainId: 96369
+      client: luxd
+      rpcUrl: https://api.lux.network/v1/bc/C/rpc
+    testnet:
+      networkId: 2
+      chainId: 96368
+      client: luxd
+      rpcUrl: https://api.lux.network/testnet/v1/bc/C/rpc
+    devnet:
+      networkId: 3
+      chainId: 96367
+      client: luxd
+      rpcUrl: https://api.lux-dev.network/v1/bc/C/rpc
+
+  hanzo:
+    mainnet:
+      networkId: 1
+      chainId: 36963
+      client: hanzod
+      rpcUrl: https://api.hanzo.network/v1/bc/C/rpc
+    testnet:
+      networkId: 2
+      chainId: 36962
+      client: hanzod
+      rpcUrl: https://api.hanzo-test.network/v1/bc/C/rpc
+    devnet:
+      networkId: 3
+      chainId: 36964
+      client: hanzod
+      rpcUrl: https://api.hanzo-dev.network/v1/bc/C/rpc
+
+  zoo:
+    mainnet:
+      networkId: 1
+      chainId: 200200
+      client: zood
+      rpcUrl: https://api.zoo.network/v1/bc/C/rpc
+    testnet:
+      networkId: 2
+      chainId: 200201
+      client: zood
+      rpcUrl: https://api.zoo-test.network/v1/bc/C/rpc
+    devnet:
+      networkId: 3
+      chainId: 200202
+      client: zood
+      rpcUrl: https://api.zoo-dev.network/v1/bc/C/rpc
