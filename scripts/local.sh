@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# One machine, whole stack. Usage: scripts/local.sh up|down|status|e2e
+# One machine, whole stack. Usage: scripts/local.sh up|down|status|apps|e2e|build
 #
-# up builds hanzoai/cloud at the version pinned in releases.lock.yaml: the host,
+# up builds hanzoai/cloud at the version pinned in releases.yaml: the host,
 # and every app that version lists, as one multi-call binary (cloud's own
 # `cmd/fleet`). Each app still runs as its own process, started on its first
 # request and stopped when idle. It runs with its own IAM and SQLite data.
@@ -16,7 +16,14 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE="${HANZO_DIR:-$ROOT/.hanzo}"
-SRC="${HANZO_CLOUD_DIR:-$STATE/cloud}"
+MANAGED_SRC=1
+if [[ -n "${HANZO_CLOUD_DIR:-}" ]]; then
+  MANAGED_SRC=0
+  SRC="$HANZO_CLOUD_DIR"
+else
+  SRC="$STATE/cloud"
+fi
+CLOUD_REPO="${CLOUD_REPO:-https://github.com/hanzoai/cloud}"
 DATA="$STATE/data"
 RUN="$STATE/run"
 PORT="${PORT:-8080}"
@@ -24,6 +31,7 @@ APPS="${APPS:-}"
 HANZOD_URL="http://127.0.0.1:${HANZOD_PORT:-3690}"
 APP_URL="http://127.0.0.1:${APP_PORT:-3000}"
 CLOUD_URL="http://127.0.0.1:$PORT"
+BUILD_REV=""
 
 # One number, a block of seven ports from it, so two stacks can run side by side.
 ports() {
@@ -36,21 +44,136 @@ up_url() { curl --noproxy '*' -fsS --max-time 2 "$1" >/dev/null 2>&1; }
 alive()  { [[ -f "$RUN/$1.pid" ]] && kill -0 "$(cat "$RUN/$1.pid")" 2>/dev/null; }
 listening() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
-pinned() { sed -n '/^  cloud:/,/^  [a-z]/s/^    tag: "\(.*\)"/\1/p' "$ROOT/releases.lock.yaml" | head -1; }
+pinned() {
+  awk '
+    /^  cloud:/ { in_cloud = 1; next }
+    in_cloud && /^  [a-zA-Z0-9_-]+:/ { exit }
+    in_cloud && /^    tag:/ {
+      sub(/^    tag:[[:space:]]*/, "")
+      gsub(/^["'\'']|["'\'']$/, "")
+      print
+      exit
+    }
+  ' "$ROOT/releases.yaml"
+}
+
+normalize_apps() {
+  if [[ -n "$APPS" ]]; then
+    APPS="${APPS//,/ }"
+    APPS="$(echo "$APPS" | tr -s ' ' | sed 's/^ //; s/ $//')"
+    [[ " $APPS " == *" ai "* ]] || APPS="$APPS ai"
+  fi
+}
+
+git_tag_for() {
+  local t="$1"
+  if [[ "$t" == v* ]]; then echo "$t"; else echo "v$t"; fi
+}
+
+resolve_managed_src() {
+  local tag="$1"
+  local git_tag; git_tag="$(git_tag_for "$tag")"
+  local freshly_cloned=0
+
+  if [[ ! -d "$SRC/.git" ]]; then
+    echo "[build] cloning $CLOUD_REPO ($git_tag)" >&2
+    mkdir -p "$(dirname "$SRC")"
+    git clone --quiet --no-checkout "$CLOUD_REPO" "$SRC"
+    freshly_cloned=1
+  fi
+
+  if [[ "$freshly_cloned" == "0" && -n "$(git -C "$SRC" status --porcelain -- . ':!bin' 2>/dev/null)" ]]; then
+    echo "[error] managed cloud checkout at $SRC is dirty; refusing to reset or stamp" >&2
+    exit 1
+  fi
+
+  if ! git -C "$SRC" fetch --quiet --force origin "refs/tags/${git_tag}:refs/tags/${git_tag}" 2>/dev/null; then
+    echo "[error] pinned tag ${git_tag} not found in $CLOUD_REPO" >&2
+    exit 1
+  fi
+
+  local want_sha
+  want_sha="$(git -C "$SRC" rev-parse --verify "${git_tag}^{commit}" 2>/dev/null || true)"
+  if [[ -z "$want_sha" ]]; then
+    echo "[error] failed to resolve ${git_tag} to a commit in $SRC" >&2
+    exit 1
+  fi
+
+  local cur_sha
+  cur_sha="$(git -C "$SRC" rev-parse --verify HEAD 2>/dev/null || true)"
+  if [[ "$freshly_cloned" == "1" || "$cur_sha" != "$want_sha" ]]; then
+    echo "[build] checking out $git_tag ($want_sha)" >&2
+    git -C "$SRC" checkout --quiet --detach "$want_sha"
+  fi
+
+  local actual_sha
+  actual_sha="$(git -C "$SRC" rev-parse --verify HEAD)"
+  if [[ "$actual_sha" != "$want_sha" ]]; then
+    echo "[error] checkout mismatch: HEAD is $actual_sha, expected $want_sha ($git_tag)" >&2
+    exit 1
+  fi
+
+  echo "$actual_sha"
+}
+
+compute_desired_rev() {
+  normalize_apps
+  local apps_key="${APPS:-all}"
+  if [[ -n "${CLOUD_BIN:-}" ]]; then
+    echo "mode=binary bin=${CLOUD_BIN}"
+    return
+  fi
+  if [[ "$MANAGED_SRC" == "0" ]]; then
+    local sha="unknown" dirty=""
+    if [[ -d "$SRC/.git" ]]; then
+      sha="$(git -C "$SRC" rev-parse --verify HEAD 2>/dev/null || echo unknown)"
+      [[ -n "$(git -C "$SRC" status --porcelain -- . ':!bin' 2>/dev/null)" ]] && dirty="+dirty"
+    fi
+    echo "mode=override dir=${SRC} sha=${sha}${dirty} apps=${apps_key}"
+    return
+  fi
+  local tag; tag="$(pinned)"
+  local git_tag; git_tag="$(git_tag_for "$tag")"
+  local sha="unresolved"
+  if [[ -d "$SRC/.git" ]]; then
+    sha="$(git -C "$SRC" rev-parse --verify "${git_tag}^{commit}" 2>/dev/null || echo unresolved)"
+  fi
+  echo "mode=pinned tag=${tag} sha=${sha} apps=${apps_key}"
+}
 
 build() {
   command -v go >/dev/null || { echo "[error] Go is needed to build the stack (https://go.dev/dl)" >&2; exit 1; }
-  local tag; tag="$(pinned)"
-  # The host answers readiness through ai, so a chosen set always carries it.
-  if [[ -n "$APPS" ]]; then APPS="${APPS//,/ }"; [[ " $APPS " == *" ai "* ]] || APPS="$APPS ai"; fi
-  if [[ ! -d "$SRC/.git" ]]; then
-    echo "[build] fetching hanzoai/cloud v$tag"
-    git clone -q --depth 1 --branch "v$tag" https://github.com/hanzoai/cloud "$SRC"
+  normalize_apps
+  local apps_key="${APPS:-all}"
+  local stamp="$SRC/bin/.built"
+  local want="" can_reuse=1
+
+  if [[ "$MANAGED_SRC" == "1" ]]; then
+    local tag; tag="$(pinned)"
+    [[ -n "$tag" ]] || { echo "[error] cloud tag missing in $ROOT/releases.yaml" >&2; exit 1; }
+    local actual_sha; actual_sha="$(resolve_managed_src "$tag")"
+    want="mode=pinned tag=${tag} sha=${actual_sha} apps=${apps_key}"
+  else
+    [[ -d "$SRC" ]] || { echo "[error] HANZO_CLOUD_DIR does not exist: $SRC" >&2; exit 1; }
+    local sha="unknown" dirty=""
+    if [[ -d "$SRC/.git" ]]; then
+      sha="$(git -C "$SRC" rev-parse --verify HEAD 2>/dev/null || echo unknown)"
+      if [[ -n "$(git -C "$SRC" status --porcelain -- . ':!bin' 2>/dev/null)" ]]; then
+        dirty="+dirty"
+        can_reuse=0
+      fi
+    fi
+    want="mode=override dir=${SRC} sha=${sha}${dirty} apps=${apps_key}"
   fi
-  local stamp="$SRC/bin/.built" want="$tag ${APPS:-all}"
-  if [[ -x "$SRC/bin/cloud" && -x "$SRC/bin/apps" && "$(cat "$stamp" 2>/dev/null)" == "$want" ]]; then return; fi
-  echo "[build] host and ${APPS:-every app} (one binary, ${BUILD_JOBS:-2} jobs)"
+
+  BUILD_REV="$want"
+  if [[ "$can_reuse" == "1" && -x "$SRC/bin/cloud" && -x "$SRC/bin/apps" && "$(cat "$stamp" 2>/dev/null)" == "$want" ]]; then
+    return
+  fi
+
+  echo "[build] host and ${apps_key} (one binary, ${BUILD_JOBS:-2} jobs) [$want]"
   ( cd "$SRC"
+    mkdir -p bin
     export CGO_ENABLED=0 GOFLAGS="-p=${BUILD_JOBS:-2}"
     tags="sqlite_fts5 sqlite_math_functions"
     go build -trimpath -tags "$tags" -ldflags "-s -w" -o bin/cloud ./cmd/cloud
@@ -63,7 +186,7 @@ build() {
     find bin -type l -delete   # links from an earlier, different choice
     go run ./cmd/fleet "${sel[@]}" -tags "$tags" -ldflags "-s -w" -o bin/apps -links bin
   )
-  echo "$want" >"$stamp"
+  printf '%s\n' "$want" >"$stamp"
 }
 
 wait_ready() {
@@ -78,12 +201,29 @@ wait_ready() {
 cmd_up() {
   mkdir -p "$DATA" "$RUN"
   ports
-  if alive cloud; then echo "[ok]   cloud already running (pid $(cat "$RUN/cloud.pid"))"; else
+  if alive cloud; then
+    local pid; pid="$(cat "$RUN/cloud.pid")"
+    local running_rev; running_rev="$(cat "$RUN/cloud.rev" 2>/dev/null || true)"
+    local want_rev; want_rev="$(compute_desired_rev)"
+    if [[ -n "$running_rev" && "$running_rev" != "$want_rev" ]]; then
+      echo "[warn] cloud already running (pid $pid) from a different revision; not restarting automatically"
+      echo "       running: $running_rev"
+      echo "       wanted:  $want_rev"
+      echo "       run 'make down && make up' to switch revisions"
+    else
+      echo "[ok]   cloud already running (pid $pid)"
+    fi
+  else
     for p in $(seq "$PORT" $((PORT + 6))); do
       listening "$p" && { echo "[error] port $p is busy; pick another block: PORT=<n> make up" >&2; exit 1; }
     done
     local bin="${CLOUD_BIN:-}"
-    if [[ -z "$bin" ]]; then build; bin="$SRC/bin/cloud"; fi
+    if [[ -z "$bin" ]]; then
+      build
+      bin="$SRC/bin/cloud"
+    else
+      BUILD_REV="mode=binary bin=${bin}"
+    fi
     # A key for the local encrypted store, made once and kept beside the data.
     [[ -f "$DATA/.key" ]] || (umask 077; openssl rand -base64 32 >"$DATA/.key")
     # The object store admin identity, made once like the key above. Local only.
@@ -97,8 +237,9 @@ cmd_up() {
     nohup "$bin" --listen "127.0.0.1:$PORT" --data-dir "$DATA" --domain "127.0.0.1:$PORT" \
       --iam-issuer "$CLOUD_IAM_ISSUER" >"$RUN/cloud.log" 2>&1 </dev/null &
     echo $! >"$RUN/cloud.pid"
+    printf '%s\n' "$BUILD_REV" >"$RUN/cloud.rev"
     wait_ready
-    echo "[ok]   cloud  $CLOUD_URL"
+    echo "[ok]   cloud  $CLOUD_URL ($BUILD_REV)"
   fi
 
   if up_url "$HANZOD_URL/healthz"; then echo "[ok]   hanzod already serving at $HANZOD_URL (left as is)"
@@ -134,7 +275,7 @@ cmd_down() {
       kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
       echo "[stop] $n"
     fi
-    rm -f "$f"
+    rm -f "$f" "$RUN/$n.rev"
   done
 }
 
@@ -159,6 +300,9 @@ cmd_status() {
     if alive "$n"; then
       mem="$(tree_mb "$(cat "$RUN/$n.pid")")"
       echo "[up]   $n (pid $(cat "$RUN/$n.pid"), $mem)"
+      if [[ "$n" == "cloud" && -f "$RUN/cloud.rev" ]]; then
+        echo "       rev: $(cat "$RUN/cloud.rev")"
+      fi
     fi
   done
   up_url "$CLOUD_URL/healthz" && echo "[ok]   cloud  $CLOUD_URL/healthz" || echo "[off]  cloud  $CLOUD_URL/healthz"
@@ -167,57 +311,10 @@ cmd_status() {
   up_url "$APP_URL/" && echo "[ok]   web    $APP_URL/" || echo "[off]  web    $APP_URL/"
 }
 
-# One harmless read on every app, which also starts it. The host describes each
-# app at its prefix; the first parameterless GET it lists is the read. An app
-# that answers (any status but a refusal) is "ok"; 503 is a refusal and its reason
-# is shown; an app that was not built is "absent"; anything else is "fail".
 cmd_apps() {
   up_url "$CLOUD_URL/readyz" || { echo "[error] stack is not up: make up" >&2; exit 1; }
-  python3 -I - "$CLOUD_URL" "$SRC/manifest/apps.go" "$(cat "$SRC/bin/.skipped" 2>/dev/null)" <<'PY'
-import json, re, sys, urllib.request
-base, manifest, skipped = sys.argv[1], sys.argv[2], set(sys.argv[3].split())
-get = urllib.request.build_opener(urllib.request.ProxyHandler({})).open
-
-def read(path):
-    try:
-        with get(urllib.request.Request(base + path), timeout=40) as r:
-            return r.status, r.read(4096).decode("utf-8", "replace")
-    except urllib.error.HTTPError as e:
-        return e.code, e.read(4096).decode("utf-8", "replace")
-    except Exception as e:
-        return 0, str(e)
-
-count = {"ok": 0, "refuse": 0, "absent": 0, "FAIL": 0}
-for line in open(manifest):
-    m, q = re.search(r'\{Name: "([^"]+)"', line), re.search(r'Prefixes: \[\]string\{([^}]*)\}', line)
-    if not (m and q):
-        continue
-    name, prefixes = m.group(1), re.findall(r'"([^"]+)"', q.group(1))
-    prefix = next((p for p in prefixes if p.startswith("/v1/")), prefixes[0]).replace(":org", "hanzo")
-    if name in skipped:
-        verdict, code, note = "absent", "-", "source needs private modules, not built"
-    else:
-        path = prefix
-        code, body = read(prefix)
-        try:
-            ops = json.loads(body).get("operations", [])
-            path = next((o["href"] for o in ops if o.get("method") == "GET" and "{" not in o["href"]), prefix)
-        except Exception:
-            pass
-        if path != prefix:
-            code, body = read(path)
-        note = " ".join(body.split())[:110]
-        if code == 503:
-            verdict = "refuse"
-        elif code == 0 or code >= 500 or (code == 404 and "no such route" in body):
-            verdict = "FAIL"
-        else:
-            verdict, note = "ok", path
-    count[verdict] += 1
-    print(f"{verdict:<7}{name:<14}{code!s:<5}{note}")
-print(", ".join(f"{k} {v}" for k, v in count.items()))
-sys.exit(1 if count["FAIL"] else 0)
-PY
+  local skipped; skipped="$(cat "$SRC/bin/.skipped" 2>/dev/null || true)"
+  ( cd "$ROOT" && go run ./cmd/universe apps "$CLOUD_URL" "$SRC/manifest/apps.go" $skipped )
   local rc=$?
   alive cloud && echo "memory now: $(tree_mb "$(cat "$RUN/cloud.pid")"), $(ps -axo ppid= | awk -v r="$(cat "$RUN/cloud.pid")" '$1==r' | wc -l | tr -d ' ') app processes"
   return $rc
@@ -235,6 +332,11 @@ cmd_e2e() {
 }
 
 case "${1:-}" in
-  up) cmd_up ;; down) cmd_down ;; status) cmd_status ;; apps) cmd_apps ;; e2e) shift; cmd_e2e "$@" ;;
-  *) echo "usage: scripts/local.sh up|down|status|apps|e2e" >&2; exit 2 ;;
+  up) cmd_up ;;
+  down) cmd_down ;;
+  status) cmd_status ;;
+  apps) cmd_apps ;;
+  build) build ;;
+  e2e) shift; cmd_e2e "$@" ;;
+  *) echo "usage: scripts/local.sh up|down|status|apps|build|e2e" >&2; exit 2 ;;
 esac

@@ -1,4 +1,4 @@
-{{- define "hanzo-service.imageRef" -}}
+{{- define "service.imageRef" -}}
 {{- $repo := .repository -}}
 {{- $tag := .tag -}}
 {{- $digest := .digest -}}
@@ -9,7 +9,7 @@
 {{- end -}}
 {{- end -}}
 
-{{- define "hanzo-service.labels" -}}
+{{- define "service.labels" -}}
 helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 app.kubernetes.io/name: {{ .name }}
 app.kubernetes.io/instance: {{ .root.Release.Name }}-{{ .name }}
@@ -18,12 +18,12 @@ app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 hanzo.ai/profile: {{ .root.Values.profile | default "default" }}
 {{- end -}}
 
-{{- define "hanzo-service.selectorLabels" -}}
+{{- define "service.selectorLabels" -}}
 app.kubernetes.io/name: {{ .name }}
 app.kubernetes.io/instance: {{ .root.Release.Name }}-{{ .name }}
 {{- end -}}
 
-{{- define "hanzo-service.systemdUnit" -}}
+{{- define "service.systemdUnit" -}}
 {{- $name := .name -}}
 {{- $svc := .svc -}}
 {{- $defaults := .root.Values.defaults -}}
@@ -58,11 +58,11 @@ ReadWritePaths={{ default (printf "%s/%s" $defaults.nativeDataRoot $name) ($svc.
 WantedBy=multi-user.target
 {{- end -}}
 
-{{- define "hanzo-service.composeService" -}}
+{{- define "service.composeService" -}}
 {{- $name := .name -}}
 {{- $svc := .svc -}}
 {{ $name }}:
-  image: {{ include "hanzo-service.imageRef" $svc.image }}
+  image: {{ include "service.imageRef" $svc.image }}
   restart: unless-stopped
   {{- with $svc.command }}
   entrypoint:

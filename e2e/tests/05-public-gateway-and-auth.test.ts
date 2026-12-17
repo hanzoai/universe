@@ -145,7 +145,7 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
     expect([200, 301, 302, 307, 308]).toContain(idRoot.status);
   });
 
-  it("exposes AI service descriptor at /v1/ai and model list at OpenAI adapter /v1/models", async () => {
+  it("exposes canonical AI descriptor (/v1/ai) and models (/v1/ai/models)", async () => {
     const aiDesc = await httpRequest<{ name?: string; stage?: string; operations?: unknown[] }>(
       `${PUBLIC_API_URL}/v1/ai`,
     );
@@ -154,6 +154,14 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
     expect(Array.isArray(aiDesc.json?.operations)).toBe(true);
     expect(aiDesc.json!.operations!.length).toBeGreaterThan(0);
 
+    const res = await httpRequest<{ object?: string; data?: Array<{ id?: string }> }>(
+      `${PUBLIC_API_URL}/v1/ai/models`,
+    );
+    expect(res.status, "HIP-0119 requires GET /v1/ai/models on api.hanzo.ai").toBe(200);
+    expect(Array.isArray(res.json?.data)).toBe(true);
+  });
+
+  it("exposes explicit OpenAI-compat adapter (/v1/models and POST /v1/chat/completions auth)", async () => {
     const models = await httpRequest<{ object?: string; data?: Array<{ id?: string; object?: string }> }>(
       `${PUBLIC_API_URL}/v1/models`,
     );
@@ -162,22 +170,20 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
     expect(Array.isArray(models.json?.data)).toBe(true);
     expect(models.json!.data!.length).toBeGreaterThan(0);
     expect(typeof models.json!.data![0]?.id).toBe("string");
+
+    const unauthCompat = await httpRequest<ProblemDetails>(`${PUBLIC_API_URL}/v1/chat/completions`, {
+      method: "POST",
+      body: { model: "zen", messages: [] },
+    });
+    expect(unauthCompat.status).toBe(401);
   });
 
-  it("serves canonical /v1/ai/models per HIP-0119 (strict contract check)", async () => {
-    const res = await httpRequest<{ object?: string; data?: Array<{ id?: string }> }>(
-      `${PUBLIC_API_URL}/v1/ai/models`,
-    );
-    expect(res.status, "HIP-0119 requires GET /v1/ai/models to be mounted on api.hanzo.ai").toBe(200);
-    expect(Array.isArray(res.json?.data)).toBe(true);
-  });
-
-  it("enforces fail-closed 401 with structured error JSON when unauthenticated or given an invalid bearer", async () => {
+  it("enforces fail-closed 401 with structured error JSON on canonical protected routes", async () => {
     const protected401Paths: Array<{ method: string; path: string; body?: Record<string, unknown> }> = [
       { method: "GET", path: "/v1/kms/secrets" },
       { method: "GET", path: "/v1/node" },
       { method: "GET", path: "/v1/agent" },
-      { method: "POST", path: "/v1/chat/completions", body: { model: "zen", messages: [] } },
+      { method: "POST", path: "/v1/ai/chat/completions", body: { model: "zen", messages: [] } },
     ];
 
     for (const target of protected401Paths) {
@@ -243,7 +249,7 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
     const wrongDevMethod = await httpRequest(`${PUBLIC_API_URL}/v1/dev/sessions`);
     expect(wrongDevMethod.status).toBe(405);
 
-    const wrongChatMethod = await httpRequest(`${PUBLIC_API_URL}/v1/chat/completions`);
+    const wrongChatMethod = await httpRequest(`${PUBLIC_API_URL}/v1/ai/chat/completions`);
     expect(wrongChatMethod.status).toBe(405);
 
     const unauthWhoami = await httpRequest<{ status?: string; msg?: string; sub?: string }>(

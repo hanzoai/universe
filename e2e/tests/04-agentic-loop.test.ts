@@ -23,7 +23,7 @@ describe.skipIf(!hanzodUp && !cloudUp)("04 — Local agentic loop (completion & 
     expect(devRoute?.running).toBe(true);
   });
 
-  it.skipIf(!cloudUp)("exercises /v1/chat/completions tool-call contract against local cloud", async () => {
+  it.skipIf(!cloudUp)("exercises canonical /v1/ai/chat/completions tool-call contract against local cloud", async () => {
     const headers: Record<string, string> = {};
     if (HANZOD_TOKEN) {
       headers.authorization = `Bearer ${HANZOD_TOKEN}`;
@@ -32,7 +32,7 @@ describe.skipIf(!hanzodUp && !cloudUp)("04 — Local agentic loop (completion & 
     const res = await httpRequest<{
       choices?: Array<{ message?: { role?: string; content?: string; tool_calls?: unknown[] } }>;
       error?: unknown;
-    }>(`${CLOUD_URL}/v1/chat/completions`, {
+    }>(`${CLOUD_URL}/v1/ai/chat/completions`, {
       method: "POST",
       headers,
       body: {

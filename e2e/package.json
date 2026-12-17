@@ -7,7 +7,7 @@
   "scripts": {
     "test": "vitest run tests/01* tests/02* tests/03* tests/04* tests/07*",
     "test:live": "vitest run tests/05* tests/06*",
-    "test:manifests": "vitest run tests/07-manifests-and-helm.test.ts",
+    "test:schema": "vitest run tests/07-schema-and-helm.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

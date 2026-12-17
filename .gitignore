@@ -15,6 +15,7 @@
 
 # Dependencies & build artifacts
 node_modules/
+pnpm-lock.yaml
 vendor/
 dist/
 coverage/
