@@ -1,5 +1,5 @@
 SHELL := /usr/bin/env bash
-.PHONY: up down status e2e e2e-live e2e-manifests lint helm-check
+.PHONY: up down status apps e2e e2e-live e2e-manifests lint helm-check
 
 up:
 	./scripts/local.sh up
@@ -9,6 +9,10 @@ down:
 
 status:
 	./scripts/local.sh status
+
+# One read on every app: which answer, which refuse (and why), which fail.
+apps:
+	./scripts/local.sh apps
 
 # Local checks only: they talk to the stack on this machine and read the repo.
 e2e:
