@@ -1,5 +1,5 @@
 # Profile: mining
-# GPU machines. Each runs exactly one hanzod, which serves Zen7 and Kai on that machine.
+# GPU machines. Each runs exactly one hanzod, which serves Zen7 on that machine.
 profile: mining
 namespace: hanzo
 capabilities:

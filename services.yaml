@@ -11,8 +11,9 @@ services:
     zapPort: 9653
     healthz: /healthz
 
-  # One hanzod per machine. It serves Zen7 (hanzo-engine, supervised or embedded) and Kai
-  # (in-process in hanzo-engine) natively, so no engine, router or Kai service runs beside it.
+  # One hanzod per machine, and no engine, router or Kai service beside it. hanzod serves
+  # Zen7 through hanzo-engine (supervised or embedded). Kai and Enso are not open source:
+  # they are reached through Hanzo AI (the `ai` part of cloud), not through hanzod.
   hanzod:
     release: hanzod
     kind: DaemonSet

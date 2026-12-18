@@ -206,7 +206,7 @@ services:
 	})
 }
 
-// The machine runs exactly one hanzod, and nothing else serves Zen7 or Kai beside it.
+// The machine runs exactly one hanzod, with no engine, router or Kai service beside it.
 func TestOneHanzodPerMachine(t *testing.T) {
 	root := repoRoot(t)
 	u, err := loadUniverse(root)
@@ -218,10 +218,10 @@ func TestOneHanzodPerMachine(t *testing.T) {
 	}
 	for _, gone := range []string{"engine", "zen-router", "kai"} {
 		if _, ok := u.Services[gone]; ok {
-			t.Fatalf("services.%s still declared; hanzod serves it", gone)
+			t.Fatalf("services.%s still declared; only hanzod runs on the machine", gone)
 		}
 		if _, ok := u.Releases[gone]; ok {
-			t.Fatalf("releases.%s still declared; hanzod serves it", gone)
+			t.Fatalf("releases.%s still declared; only hanzod runs on the machine", gone)
 		}
 	}
 }
