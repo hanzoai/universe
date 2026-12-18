@@ -1,39 +1,21 @@
 # Profile: mining
-# GPU inference and decision compute overlay (engine, zen-router, kai).
+# GPU machines. Each runs exactly one hanzod, which serves Zen7 and Kai on that machine.
 profile: mining
 namespace: hanzo
 capabilities:
   gpu: true
 
 services:
-  engine:
-    replicas: 2
+  hanzod:
     env:
-      ENGINE_LISTEN: :4100
-      ENGINE_OPENAI_LISTEN: :1234
-      ENGINE_BACKEND: auto
+      HANZO_DATA_DIR: /data
+    persistence:
+      enabled: true
+      mountPath: /data
+      hostPath: /var/lib/hanzod
     nodeSelector:
       hanzo.ai/gpu: "true"
     tolerations:
       - key: nvidia.com/gpu
         operator: Exists
         effect: NoSchedule
-
-  zen-router:
-    replicas: 2
-    env:
-      ZEN_LISTEN: :4101
-      ZEN_POOL_LISTEN: :1235
-      ZEN_ENGINE_UPSTREAM: http://engine.hanzo.svc.cluster.local:4100
-    pdb:
-      enabled: true
-      minAvailable: 1
-
-  kai:
-    replicas: 2
-    env:
-      KAI_LISTEN: :8082
-      KAI_ROUTER_URL: http://zen-router.hanzo.svc.cluster.local:4101
-    pdb:
-      enabled: true
-      minAvailable: 1

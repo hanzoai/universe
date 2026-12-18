@@ -30,7 +30,6 @@ services:
       size: 5Gi
 
   hanzod:
-    replicas: 1
     args:
       - --listen=127.0.0.1:3690
       - --data-dir=/data
@@ -39,4 +38,4 @@ services:
     persistence:
       enabled: true
       mountPath: /data
-      size: 10Gi
+      hostPath: /var/lib/hanzod

@@ -162,6 +162,68 @@ services:
 			t.Fatalf("expected orphaned release error, got: %v", err)
 		}
 	})
+
+	daemonSet := func(t *testing.T, hanzod string) string {
+		t.Helper()
+		dir := base(t)
+		b, _ := os.ReadFile(filepath.Join(dir, "services.yaml"))
+		mustWrite(t, filepath.Join(dir, "services.yaml"), strings.Replace(string(b), "kind: StatefulSet", "kind: DaemonSet", 1))
+		mustWrite(t, filepath.Join(dir, "profiles", "base.yaml"), `profile: base
+namespace: hanzo
+services:
+`+hanzod+`  luxd: { replicas: 1 }
+  zood: { replicas: 1 }
+`)
+		return dir
+	}
+
+	t.Run("daemonset runs one per machine without replicas", func(t *testing.T) {
+		dir := daemonSet(t, "  hanzod:\n    persistence: { enabled: true, mountPath: /data, hostPath: /var/lib/hanzod }\n")
+		if err := runCheck(dir); err != nil {
+			t.Fatalf("expected DaemonSet without replicas to pass, got: %v", err)
+		}
+		out, err := runRender(dir, []string{"base"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out, "kind: DaemonSet") || !strings.Contains(out, "hostPath: /var/lib/hanzod") {
+			t.Fatalf("render lost the DaemonSet or its hostPath:\n%s", out)
+		}
+	})
+
+	t.Run("daemonset rejects replicas", func(t *testing.T) {
+		dir := daemonSet(t, "  hanzod: { replicas: 2 }\n")
+		if err := runCheck(dir); err == nil || !strings.Contains(err.Error(), "one per machine") {
+			t.Fatalf("expected one-per-machine error, got: %v", err)
+		}
+	})
+
+	t.Run("daemonset persistence needs a hostPath", func(t *testing.T) {
+		dir := daemonSet(t, "  hanzod:\n    persistence: { enabled: true, mountPath: /data, size: 10Gi }\n")
+		if err := runCheck(dir); err == nil || !strings.Contains(err.Error(), "absolute hostPath") {
+			t.Fatalf("expected hostPath error, got: %v", err)
+		}
+	})
+}
+
+// The machine runs exactly one hanzod, and nothing else serves Zen7 or Kai beside it.
+func TestOneHanzodPerMachine(t *testing.T) {
+	root := repoRoot(t)
+	u, err := loadUniverse(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Services["hanzod"].Kind; got != "DaemonSet" {
+		t.Fatalf("hanzod kind = %q, want DaemonSet", got)
+	}
+	for _, gone := range []string{"engine", "zen-router", "kai"} {
+		if _, ok := u.Services[gone]; ok {
+			t.Fatalf("services.%s still declared; hanzod serves it", gone)
+		}
+		if _, ok := u.Releases[gone]; ok {
+			t.Fatalf("releases.%s still declared; hanzod serves it", gone)
+		}
+	}
 }
 
 // Regression test for issue #10: managed clone checkout/re-stamp, cache reuse,
