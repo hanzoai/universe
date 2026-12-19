@@ -260,7 +260,7 @@ func runCheck(root string) error {
 		} else {
 			usedReleases[s.Release] = true
 		}
-		if s.Kind != "Deployment" && s.Kind != "StatefulSet" {
+		if s.Kind != "Deployment" && s.Kind != "StatefulSet" && s.Kind != "DaemonSet" {
 			addErr("services.%s: invalid kind %q", name, s.Kind)
 		}
 		if s.Binary == "" {
@@ -345,7 +345,17 @@ func runCheck(root string) error {
 			} else {
 				usedServices[svcName] = true
 			}
-			if r, ok := delta["replicas"]; ok {
+			if u.Services[svcName].Kind == "DaemonSet" {
+				// A DaemonSet runs exactly one pod per machine; a count would mean nothing.
+				if _, ok := delta["replicas"]; ok {
+					addErr("profiles/%s.yaml: services.%s runs one per machine (DaemonSet); remove replicas", name, svcName)
+				}
+				if p, ok := delta["persistence"].(map[string]any); ok && p["enabled"] == true {
+					if hp, _ := p["hostPath"].(string); !strings.HasPrefix(hp, "/") {
+						addErr("profiles/%s.yaml: services.%s.persistence needs an absolute hostPath (DaemonSet)", name, svcName)
+					}
+				}
+			} else if r, ok := delta["replicas"]; ok {
 				if n, ok := r.(int); !ok || n < 1 {
 					addErr("profiles/%s.yaml: services.%s.replicas must be >= 1", name, svcName)
 				}

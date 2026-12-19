@@ -120,19 +120,3 @@ releases:
     tag: "1.5.59"
     digest: sha256:86bb800bffb3d576c920ab4360e78952a6e7b7d9ad9a3eadc60e216bc0addab3
     source: github.com/luxfi/explorer
-
-  engine:
-    repo: ghcr.io/hanzoai/engine
-    tag: "1.7.121"
-    digest: sha256:d6ae0dc892d90229be48292b39000c13e179c6082cd0428896fa210e61796b0e
-    source: github.com/hanzoai/engine
-
-  zen-router:
-    repo: ghcr.io/hanzoai/zen
-    tag: "v1.4.55"
-    digest: sha256:9b69ddb45a14b260df23ec2bacc608bf15317faf00fd38e067aac70cbe45115e
-    source: github.com/hanzoai/zen
-
-  kai:
-    sourceOnly: true
-    source: github.com/hanzoai/kai
