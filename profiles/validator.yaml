@@ -7,7 +7,6 @@ capabilities:
 
 services:
   hanzod:
-    replicas: 5
     namespace: hanzo-mainnet
     env:
       HANZOD_NETWORK: mainnet
@@ -15,7 +14,9 @@ services:
     persistence:
       enabled: true
       mountPath: /data
-      size: 50Gi
+      hostPath: /var/lib/hanzod
+    nodeSelector:
+      hanzo.ai/validator: "true"
     pdb:
       enabled: true
       minAvailable: 4

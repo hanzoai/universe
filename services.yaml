@@ -11,9 +11,12 @@ services:
     zapPort: 9653
     healthz: /healthz
 
+  # One hanzod per machine, and no engine, router or Kai service beside it. hanzod serves
+  # Zen7 through hanzo-engine (supervised or embedded). Kai and Enso are not open source:
+  # they are reached through Hanzo AI (the `ai` part of cloud), not through hanzod.
   hanzod:
     release: hanzod
-    kind: StatefulSet
+    kind: DaemonSet
     binary: /usr/local/bin/hanzod
     ports:
       - name: http
@@ -158,37 +161,6 @@ services:
     ports:
       - name: http
         port: 8080
-    healthz: /healthz
-
-  engine:
-    release: engine
-    kind: Deployment
-    binary: /usr/local/bin/hanzo-engine
-    ports:
-      - name: http
-        port: 4100
-      - name: api
-        port: 1234
-    healthz: /healthz
-
-  zen-router:
-    release: zen-router
-    kind: Deployment
-    binary: /usr/local/bin/hanzo-router
-    ports:
-      - name: http
-        port: 4101
-      - name: pool
-        port: 1235
-    healthz: /healthz
-
-  kai:
-    release: kai
-    kind: Deployment
-    binary: /usr/local/bin/hanzo-kai
-    ports:
-      - name: http
-        port: 8082
     healthz: /healthz
 
   mpc:

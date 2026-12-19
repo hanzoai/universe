@@ -17,7 +17,9 @@ spec:
   {{- if eq $kind "StatefulSet" }}
   serviceName: {{ $name }}
   {{- end }}
+  {{- if ne $kind "DaemonSet" }}
   replicas: {{ $replicas }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "service.selectorLabels" $ctx | nindent 6 }}
@@ -112,7 +114,7 @@ spec:
           {{- end }}
           resources:
             {{- toYaml (default $.Values.defaults.resources $svc.resources) | nindent 12 }}
-      {{- if or (and $svc.configFiles (gt (len $svc.configFiles) 0)) (and ($svc.persistence).enabled (eq $kind "Deployment")) }}
+      {{- if or (and $svc.configFiles (gt (len $svc.configFiles) 0)) (and ($svc.persistence).enabled (ne $kind "StatefulSet")) }}
       volumes:
         {{- if and $svc.configFiles (gt (len $svc.configFiles) 0) }}
         - name: config
@@ -122,6 +124,12 @@ spec:
         {{- if and ($svc.persistence).enabled (eq $kind "Deployment") }}
         - name: data
           emptyDir: {}
+        {{- end }}
+        {{- if and ($svc.persistence).enabled (eq $kind "DaemonSet") }}
+        - name: data
+          hostPath:
+            path: {{ $svc.persistence.hostPath }}
+            type: DirectoryOrCreate
         {{- end }}
       {{- end }}
       {{- with $svc.topologySpreadConstraints }}
@@ -219,7 +227,7 @@ spec:
           {{- end }}
     {{- end }}
 {{- end }}
-{{- if and ($svc.pdb).enabled (gt (int $replicas) 1) }}
+{{- if and ($svc.pdb).enabled (or (eq $kind "DaemonSet") (gt (int $replicas) 1)) }}
 ---
 apiVersion: policy/v1
 kind: PodDisruptionBudget
