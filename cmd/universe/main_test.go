@@ -90,17 +90,17 @@ func TestCheckRejectsInvalidStates(t *testing.T) {
 `)
 		mustWrite(t, filepath.Join(dir, "networks.yaml"), `networks:
   lux:
-    mainnet: { networkId: 1, chainId: 96369, client: luxd, rpcUrl: https://api.lux.network/v1/bc/C/rpc }
-    testnet: { networkId: 2, chainId: 96368, client: luxd, rpcUrl: https://api.lux.network/testnet/v1/bc/C/rpc }
-    devnet:  { networkId: 3, chainId: 96367, client: luxd, rpcUrl: https://api.lux-dev.network/v1/bc/C/rpc }
+    mainnet: { networkId: 1, chainId: 96369, client: luxd, rpcUrl: https://api.lux.network/v1/chain/c/rpc }
+    testnet: { networkId: 2, chainId: 96368, client: luxd, rpcUrl: https://api.lux.network/testnet/v1/chain/c/rpc }
+    devnet:  { networkId: 3, chainId: 96367, client: luxd, rpcUrl: https://api.lux-dev.network/v1/chain/c/rpc }
   hanzo:
-    mainnet: { networkId: 1, chainId: 36963, client: hanzod, rpcUrl: https://api.hanzo.network/v1/bc/C/rpc }
-    testnet: { networkId: 2, chainId: 36962, client: hanzod, rpcUrl: https://api.hanzo-test.network/v1/bc/C/rpc }
-    devnet:  { networkId: 3, chainId: 36964, client: hanzod, rpcUrl: https://api.hanzo-dev.network/v1/bc/C/rpc }
+    mainnet: { networkId: 1, chainId: 36963, client: hanzod, rpcUrl: https://api.hanzo.network/v1/chain/hanzo/rpc }
+    testnet: { networkId: 2, chainId: 36962, client: hanzod, rpcUrl: https://api.hanzo-test.network/v1/chain/hanzo/rpc }
+    devnet:  { networkId: 3, chainId: 36964, client: hanzod, rpcUrl: https://api.hanzo-dev.network/v1/chain/hanzo/rpc }
   zoo:
-    mainnet: { networkId: 1, chainId: 200200, client: zood, rpcUrl: https://api.zoo.network/v1/bc/C/rpc }
-    testnet: { networkId: 2, chainId: 200201, client: zood, rpcUrl: https://api.zoo-test.network/v1/bc/C/rpc }
-    devnet:  { networkId: 3, chainId: 200202, client: zood, rpcUrl: https://api.zoo-dev.network/v1/bc/C/rpc }
+    mainnet: { networkId: 1, chainId: 200200, client: zood, rpcUrl: https://api.zoo.network/v1/chain/zoo/rpc }
+    testnet: { networkId: 2, chainId: 200201, client: zood, rpcUrl: https://api.zoo-test.network/v1/chain/zoo/rpc }
+    devnet:  { networkId: 3, chainId: 200202, client: zood, rpcUrl: https://api.zoo-dev.network/v1/chain/zoo/rpc }
 `)
 		mustWrite(t, filepath.Join(dir, "profiles", "base.yaml"), `profile: base
 namespace: hanzo

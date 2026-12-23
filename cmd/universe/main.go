@@ -75,7 +75,7 @@ type Universe struct {
 
 var (
 	digestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	rpcURLRe = regexp.MustCompile(`^https://.+/v1/bc/C/rpc$`)
+	rpcURLRe = regexp.MustCompile(`^https://.+/v1/chain/(c|zoo|hanzo)/rpc$`)
 	secretRe = regexp.MustCompile(`(sk-[A-Za-z0-9]{20,}|gh[po]_[A-Za-z0-9]{20,})`)
 
 	families     = []string{"lux", "hanzo", "zoo"}

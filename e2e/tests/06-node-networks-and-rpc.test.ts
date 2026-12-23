@@ -61,7 +61,7 @@ describe("06 — Multi-client node canonical 3x3 registry & live chain RPC schem
       expect(actual.networkId).toBe(expected.networkId);
       expect(actual.chainId).toBe(expected.chainId);
       expect(actual.client).toBe(expected.client);
-      expect(actual.rpcUrl).toMatch(/^https:\/\/.+\/v1\/bc\/C\/rpc$/);
+      expect(actual.rpcUrl).toMatch(/^https:\/\/.+\/v1\/chain\/(c|zoo|hanzo)\/rpc$/);
       chainIds.add(actual.chainId);
     }
     expect(chainIds.size).toBe(9);
