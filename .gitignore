@@ -18,6 +18,7 @@ node_modules/
 pnpm-lock.yaml
 vendor/
 dist/
+/bin/
 coverage/
 .vitest/
 *.tgz

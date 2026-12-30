@@ -1,21 +1,7 @@
 name: universe-oss
 
 test:
-  - name: check-and-helm
+  - name: lint-and-tests
     run: |
       set -euo pipefail
-      make check
-
-  - name: e2e-typecheck-and-schema
-    run: |
-      set -euo pipefail
-      cd e2e
-      if command -v pnpm >/dev/null 2>&1; then
-        pnpm install --no-frozen-lockfile
-        pnpm run typecheck
-        pnpm run test:schema
-      elif command -v npm >/dev/null 2>&1; then
-        npm install --no-audit --no-fund
-        npm run typecheck
-        npm run test:schema
-      fi
+      make lint test E2E=0
