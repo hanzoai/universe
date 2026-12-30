@@ -35,8 +35,10 @@ This repository deploys nothing. Hanzo's own production is declared elsewhere, i
 | Platform | Where it is proven |
 |---|---|
 | macOS arm64 | booted on a clean machine, 30 Dec 2026, at `f9ec6d2` |
-| Linux amd64, arm64 | by CI (`.hanzo/workflows/ci.yml`): lint, tests and coverage. No run has passed yet. CI does not boot the stack: it cannot read the private modules |
+| Linux amd64 (arm64 opt-in) | by CI (`.hanzo/workflows/ci.yml`): lint, tests and coverage. No run has passed yet. CI does not boot the stack: it cannot read the private modules |
 | Windows | the local stack is not supported |
+
+CI: branch protection should require the job **`gates`**, which fails unless `check` really ran and passed. arm64 runs only with the variable `CI_ARM64` set to `true`. The `boot` job needs a KMS-backed secret `CLOUD_MODULE_TOKEN` that can read, and only read, `luxfi/`{consensus, corona, crypto, dkg, kms, lattice, magnetar, math, mlwe, pulsar, threshold} and `zap-proto/`{mcp, md, zap2pb} on the forge, then `CLOUD_MODULE_ACCESS` set to `true`; a job never uses a sign-in found on its runner.
 
 `make e2e` boots its own copy (state in `.e2e`), signs up and in, probes every app, kills the host, recovers, stops and removes its data. `make cover` holds Go coverage to [`coverage.floor`](./coverage.floor).
 
