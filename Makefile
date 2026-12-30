@@ -6,16 +6,15 @@ PROFILE ?= ha
 # E2E=0 leaves out the suites that boot the stack (CI). LIVE=1 adds the public ones.
 E2E ?= 1
 LIVE ?=
-JS = $$(command -v pnpm || command -v npm)
 NOTE = echo "Nothing is deployed from here."; \
 	echo "Open: networks.yaml numbers devnet as networkId 3; HIP-0414 has 3 = local, 1337 = dev."
 
-.PHONY: help setup build test cover lint e2e e2e-down up down status logs apps render clean devnet testnet mainnet
+.PHONY: help setup build test cover lint e2e e2e-modules e2e-down up down status logs apps render clean devnet testnet mainnet
 
 ##@ Start here
 help: ## List the targets
 	@awk 'BEGIN { FS = ":.*## " } /^##@ / { printf "\n%s\n", substr($$0, 5) } \
-		/^[a-z0-9-]+:.*## / { printf "  %-9s %s\n", $$1, $$2 }' Makefile
+		/^[a-z0-9-]+:.*## / { printf "  %-12s %s\n", $$1, $$2 }' Makefile
 
 setup: ## Check tools, sign-in and module access; print each fix; change nothing
 	@missing=0; \
@@ -49,17 +48,14 @@ build: ## Compile the universe tool and build the stack at the pinned release
 test: ## Go tests, e2e typecheck, local e2e (E2E=0: schema only; LIVE=1: also public)
 	# Settings for your own stack stay out of the launcher test.
 	APPS= APP_DIR= CLOUD_BIN= HANZO_CLOUD_DIR= go test -timeout 30m ./...
-	@pm="$(JS)"; \
-	if [[ -z "$$pm" ]]; then echo "[skip] e2e typecheck and schema: no pnpm or npm (make setup)"; exit 0; fi; \
-	set -e; cd e2e; \
-	if [[ "$${pm##*/}" == pnpm ]]; then "$$pm" install --no-frozen-lockfile; else "$$pm" install --no-audit --no-fund; fi; \
-	"$$pm" run typecheck; \
-	[[ "$(E2E)" != 0 ]] || "$$pm" run test:schema
+	@command -v npm >/dev/null 2>&1 || { echo "[skip] e2e typecheck and schema: no npm (make setup)"; exit 0; }; \
+	set -e; cd e2e; npm ci --no-audit --no-fund; npm run typecheck; \
+	[[ "$(E2E)" != 0 ]] || npm run test:schema
 ifneq ($(E2E),0)
 	./scripts/local.sh suite
 endif
 ifeq ($(LIVE),1)
-	cd e2e && "$(JS)" run test:live
+	cd e2e && npm run test:live
 endif
 
 cover: ## Go coverage, failing below the floor in coverage.floor
@@ -71,6 +67,8 @@ cover: ## Go coverage, failing below the floor in coverage.floor
 
 e2e: ## Boot, sign up and in, probe apps, kill, recover, stop and clean (its own data)
 	@./scripts/local.sh e2e
+e2e-modules: ## Fetch what make e2e builds from (the step that holds CI's module token)
+	@./scripts/local.sh modules
 e2e-down: ## Stop what a cut-off e2e run left; fails if anything is still alive
 	@./scripts/local.sh e2e_down
 

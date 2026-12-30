@@ -80,6 +80,9 @@ PRIVATE_REPOS="luxfi/consensus luxfi/corona luxfi/crypto luxfi/dkg luxfi/kms lux
   zap-proto/mcp zap-proto/md zap-proto/zap2pb"
 FORGE="${FORGE:-https://git.hanzo.ai}"
 FORGE="${FORGE%/}"
+# A CI job's token is kept out of the environment of everything but the downloads.
+TOKEN="${CLOUD_MODULE_TOKEN:-}"
+unset CLOUD_MODULE_TOKEN
 
 git_setting() {
   local n="${GIT_CONFIG_COUNT:-0}"
@@ -91,12 +94,13 @@ git_setting() {
 module_access() {
   local repo private="" helper='!hanzo auth git-credential'
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
-    # A job uses the credential it was given, and nothing signed in on its host.
-    [[ -n "${CLOUD_MODULE_TOKEN:-}" && ! -e "$HOME/.netrc" ]] ||
-      { echo "[error] CI needs CLOUD_MODULE_TOKEN and no ~/.netrc; the host's sign-in is never used" >&2; exit 1; }
+    # A job uses the token it was given or nothing: never a sign-in on its host.
+    [[ ! -e "$HOME/.netrc" ]] ||
+      { echo "[error] CI must have no ~/.netrc: the host's sign-in is never used" >&2; exit 1; }
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+    helper=''
     # shellcheck disable=SC2016 # git expands these when it runs the helper
-    helper='!f() { [ "$1" != get ] || printf "username=x-access-token\npassword=%s\n" "$CLOUD_MODULE_TOKEN"; }; f'
+    [[ -z "$TOKEN" ]] || helper='!f() { [ "$1" != get ] || printf "username=x-access-token\npassword=%s\n" "$CLOUD_MODULE_TOKEN"; }; f'
   fi
   git_setting "credential.$FORGE.helper" ''
   git_setting "credential.$FORGE.helper" "$helper"
@@ -125,7 +129,7 @@ check_sign_in() {
 forge_unwell() {
   local cred out
   cred="$(printf 'url=%s/%s\n\n' "$FORGE" "$1" |
-    GIT_TERMINAL_PROMPT=0 GIT_ASKPASS='' SSH_ASKPASS='' git credential fill 2>/dev/null)" || cred=""
+    CLOUD_MODULE_TOKEN="$TOKEN" GIT_TERMINAL_PROMPT=0 GIT_ASKPASS='' SSH_ASKPASS='' git credential fill 2>/dev/null)" || cred=""
   out="$(printf 'user = "%s:%s"\n' "$(sed -n 's/^username=//p' <<<"$cred")" "$(sed -n 's/^password=//p' <<<"$cred")" |
     curl -q -sS -m 20 -w '\n%{http_code}' -K - "$FORGE/$1/info/refs?service=git-upload-pack" 2>&1)" || return 0
   [[ "$out" == *"IAM token: unavailable"* || "${out##*$'\n'}" == 5?? ]]
@@ -137,7 +141,7 @@ forge_try() {
   local down='IAM token: unavailable|returned error: 5[0-9][0-9]|[Tt]imed out|Connection reset'
   local denied='returned error: (401|403|404)|Authentication failed|could not read Username|[Rr]epository .*not found'
   shift
-  until err="$(LC_ALL=C GIT_TERMINAL_PROMPT=0 GIT_ASKPASS='' SSH_ASKPASS='' "$@" 2>&1 >/dev/null)"; do
+  until err="$(CLOUD_MODULE_TOKEN="$TOKEN" LC_ALL=C GIT_TERMINAL_PROMPT=0 GIT_ASKPASS='' SSH_ASKPASS='' "$@" 2>&1 >/dev/null)"; do
     if [[ ! "$err" =~ $down && "$err" =~ $denied ]] && ! forge_unwell "$repo"; then return 1; fi
     if ((++try > 5)); then
       echo "[forge] the forge at $FORGE is not answering; this is not your sign-in; retry later" >&2
@@ -183,6 +187,23 @@ fetch_private() {
       *) return 1 ;;
     esac
   done
+}
+
+# The source and private modules make e2e builds from. In CI this is the one
+# step given the token; nothing it fetches is run.
+cmd_modules() {
+  [[ "$STATE" == "$ROOT/.e2e" ]] ||
+    CLOUD_MODULE_TOKEN="$TOKEN" HANZO_DIR="$ROOT/.e2e" exec "$ROOT/scripts/local.sh" modules
+  [[ -z "${GITHUB_ACTIONS:-}" || -n "$TOKEN" ]] ||
+    { echo "[error] CI needs CLOUD_MODULE_TOKEN to fetch the private modules" >&2; exit 1; }
+  claim_state
+  ((!MANAGED)) || checkout_pin
+  (
+    cd "$SRC"
+    module_access
+    refused="$(fetch_private)"
+    [[ -z "$refused" ]] || { echo "[error] $FORGE refused: ${refused//$'\n'/ }" >&2; exit 1; }
+  )
 }
 
 # --- build ------------------------------------------------------------------
@@ -651,9 +672,7 @@ cmd_suite() {
   SUITE=1
   cmd_up
   cd "$ROOT/e2e"
-  if [[ ! -d node_modules ]]; then
-    if command -v pnpm >/dev/null; then pnpm install --no-frozen-lockfile; else npm install --no-audit --no-fund; fi
-  fi
+  [[ -d node_modules ]] || npm ci --no-audit --no-fund
   export E2E_CLOUD_URL="$CLOUD_URL" E2E_HANZOD_URL="$HANZOD_URL" E2E_PUBLIC=0 E2E_OWN_STACK="${E2E_OWN_STACK:-$STARTED}"
   if [[ -n "$CONSOLE_OUT_DIR" ]]; then export E2E_CONSOLE_OUT_DIR="$CONSOLE_OUT_DIR"; fi
   if [[ -n "$CONSOLE_CRM_OUT_DIR" ]]; then export E2E_CONSOLE_CRM_OUT_DIR="$CONSOLE_CRM_OUT_DIR"; fi
@@ -780,7 +799,7 @@ cmd_clean() {
 }
 
 case "${1:-}" in
-  up | down | status | apps | logs | clean | access | suite | e2e | e2e_down) "cmd_$1" ;;
+  up | down | status | apps | logs | clean | access | modules | suite | e2e | e2e_down) "cmd_$1" ;;
   build) build ;;
   *) echo "usage: make help" >&2; exit 2 ;;
 esac

@@ -299,7 +299,7 @@ func TestModuleAccess(t *testing.T) {
 	// In a CI job the host's sign-in is not asked, with or without the job's token.
 	stub("hanzo", `echo called >>'`+filepath.Join(tmp, "host")+`'; exit 0`)
 	job = []string{"GITHUB_ACTIONS=true", "CLOUD_MODULE_TOKEN="}
-	if out, err := access(); err == nil || !strings.Contains(out, "CI needs CLOUD_MODULE_TOKEN") {
+	if out, err := access(); err == nil || !strings.Contains(out, "[refused]") {
 		t.Fatalf("a job without its credential: err=%v\n%s", err, out)
 	}
 	job = []string{"GITHUB_ACTIONS=true", "CLOUD_MODULE_TOKEN=job-token"}
@@ -950,6 +950,33 @@ exec '`+goBin+`' "$@"`)
 	for _, verb := range []string{"down", "up", "down", "clean"} {
 		if out, err := runLocal(portEnv, verb); err != nil {
 			t.Fatalf("%s with an exited process on record: %v\n%s", verb, err, out)
+		}
+	}
+
+	// In CI the token reaches the module download and nothing that runs code.
+	seen := filepath.Join(tmp, "seen")
+	stub("go", "echo \"$1 ${CLOUD_MODULE_TOKEN:-none}\" >>'"+seen+"'\nexec '"+goBin+"' \"$@\"")
+	// A home of the job's own, keeping this machine's Go caches.
+	inJob := []string{"PATH=" + stubs + ":" + os.Getenv("PATH"), "HANZO_DIR=", "GITHUB_ACTIONS=true", "HOME=" + filepath.Join(tmp, "jobhome")}
+	for _, name := range []string{"GOCACHE", "GOMODCACHE", "GOPATH"} {
+		value, err := exec.Command(goBin, "env", name).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		inJob = append(inJob, name+"="+strings.TrimSpace(string(value)))
+	}
+	if err := os.MkdirAll(filepath.Join(tmp, "jobhome"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runLocal(append(inJob, "CLOUD_MODULE_TOKEN="), "modules"); err == nil || !strings.Contains(out, "CI needs CLOUD_MODULE_TOKEN") {
+		t.Fatalf("modules without the job's token: err=%v\n%s", err, out)
+	}
+	if out, err := runLocal(append(inJob, "CLOUD_MODULE_TOKEN=job-token"), "modules"); err != nil {
+		t.Fatalf("modules: %v\n%s", err, out)
+	}
+	for _, line := range strings.Split(readStr(t, seen), "\n") {
+		if strings.HasSuffix(line, "job-token") != strings.HasPrefix(line, "mod ") {
+			t.Fatalf("go %q: the token belongs to the download alone", line)
 		}
 	}
 
