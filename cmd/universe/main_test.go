@@ -284,15 +284,33 @@ func TestModuleAccess(t *testing.T) {
 	stub("sleep", "exit 0")
 	signedIn := `[ "$2" = git-credential ] && [ "$3" = get ] && printf 'username=u\npassword=forge-token\n'; exit 0`
 	stub("hanzo", signedIn)
+	var job []string
 
 	access := func() (string, error) {
 		cmd := exec.Command(filepath.Join(repoRoot(t), "scripts", "local.sh"), "access")
 		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "HOME="+tmp, "FORGE="+forge.URL,
 			"GIT_CONFIG_GLOBAL="+filepath.Join(tmp, "gitconfig"), "GIT_CONFIG_SYSTEM=/dev/null",
-			"NO_PROXY=127.0.0.1", "no_proxy=127.0.0.1")
+			"NO_PROXY=127.0.0.1", "no_proxy=127.0.0.1", "GITHUB_ACTIONS=")
+		cmd.Env = append(cmd.Env, job...)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
+
+	// In a CI job the host's sign-in is not asked, with or without the job's token.
+	stub("hanzo", `echo called >>'`+filepath.Join(tmp, "host")+`'; exit 0`)
+	job = []string{"GITHUB_ACTIONS=true", "CLOUD_MODULE_TOKEN="}
+	if out, err := access(); err == nil || !strings.Contains(out, "CI needs CLOUD_MODULE_TOKEN") {
+		t.Fatalf("a job without its credential: err=%v\n%s", err, out)
+	}
+	job = []string{"GITHUB_ACTIONS=true", "CLOUD_MODULE_TOKEN=job-token"}
+	if out, err := access(); err != nil {
+		t.Fatalf("a job with its credential: %v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(tmp, "host")); err == nil {
+		t.Fatal("the host's sign-in was used in a CI job")
+	}
+	job = nil
+	stub("hanzo", signedIn)
 
 	if out, err := access(); err != nil || !strings.Contains(out, "read access to all 14") {
 		t.Fatalf("access: err=%v\n%s", err, out)
@@ -429,9 +447,13 @@ func main() {
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") })
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, %q) })
 	// An app process: in the host's group and folder, and outliving a killed host.
-	app := exec.Command("sleep", "600")
-	if err := app.Start(); err == nil {
-		_ = os.WriteFile("app.pid", []byte(fmt.Sprint(app.Process.Pid)), 0o600)
+	// One of them elsewhere than the data folder.
+	for file, dir := range map[string]string{"app.pid": "", "elsewhere.pid": "/"} {
+		app := exec.Command("sleep", "600")
+		app.Dir = dir
+		if err := app.Start(); err == nil {
+			_ = os.WriteFile(file, []byte(fmt.Sprint(app.Process.Pid)), 0o600)
+		}
 	}
 	// As a store sealed on close: written only after a slow, clean stop.
 	stop := make(chan os.Signal, 1)
@@ -482,6 +504,7 @@ func main() {
 			"CLOUD_REPO=file://"+bare,
 			"GIT_CONFIG_GLOBAL=/dev/null",
 			"GIT_CONFIG_SYSTEM=/dev/null",
+			"GITHUB_ACTIONS=",
 		)
 		cmd.Env = append(cmd.Env, extraEnv...)
 		out, err := cmd.CombinedOutput()
@@ -849,6 +872,11 @@ exec '`+goBin+`' "$@"`)
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = syscall.Kill(app, syscall.SIGKILL) })
+	elsewhere, err := strconv.Atoi(readStr(t, filepath.Join(state, "data", "elsewhere.pid")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(elsewhere, syscall.SIGKILL) })
 	if group, err := syscall.Getpgid(app); err != nil || group != host {
 		t.Fatalf("app process group = %d (%v), want the host's own %d", group, err, host)
 	}
@@ -865,11 +893,13 @@ exec '`+goBin+`' "$@"`)
 	}
 	// Another time zone and locale read the same start time.
 	out, err = runLocal(append(portEnv, "TZ=Asia/Tokyo", "LANG=de_DE.UTF-8"), "down")
-	if err != nil || !strings.Contains(out, "stopping 1 processes") {
+	if err != nil || !strings.Contains(out, "stopping 2 processes") {
 		t.Fatalf("down after a killed host: err=%v out=%s", err, out)
 	}
-	if syscall.Kill(app, 0) == nil {
-		t.Fatalf("app process %d is still alive after down", app)
+	for _, pid := range []int{app, elsewhere} {
+		if syscall.Kill(pid, 0) == nil {
+			t.Fatalf("app process %d is still alive after down", pid)
+		}
 	}
 
 	// make e2e runs every step on its own data and ports, and leaves nothing.
@@ -885,11 +915,16 @@ exec '`+goBin+`' "$@"`)
 	}
 	out, err = runLocal([]string{"PATH=" + filepath.Join(tmp, "js") + ":" + os.Getenv("PATH"), "TIMEOUT=30",
 		"HANZO_DIR=", "NETWORK="}, "e2e")
-	if err != nil || !strings.Contains(out, "[e2e] passed") || strings.Contains(out, "[e2e] FAIL") {
+	if err != nil || !strings.Contains(out, "[e2e] passed: 12 ok, 1 skipped") || strings.Contains(out, "[e2e] FAIL") ||
+		strings.Contains(out, "[e2e] ok   accounts survive") {
 		t.Fatalf("e2e: err=%v\n%s", err, out)
 	}
 	if _, err := os.Stat(filepath.Join(repo, ".e2e", "data")); !os.IsNotExist(err) {
 		t.Fatalf("e2e left its data: %v", err)
+	}
+
+	if out, err := runLocal([]string{"HANZO_DIR="}, "e2e_down"); err != nil {
+		t.Fatalf("e2e_down after a clean run: %v\n%s", err, out)
 	}
 
 	// With the environment file gone before it is read, nothing is started.

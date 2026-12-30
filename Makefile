@@ -10,7 +10,7 @@ JS = $$(command -v pnpm || command -v npm)
 NOTE = echo "Nothing is deployed from here."; \
 	echo "Open: networks.yaml numbers devnet as networkId 3; HIP-0414 has 3 = local, 1337 = dev."
 
-.PHONY: help setup build test cover lint e2e up down status logs apps render clean devnet testnet mainnet
+.PHONY: help setup build test cover lint e2e e2e-down up down status logs apps render clean devnet testnet mainnet
 
 ##@ Start here
 help: ## List the targets
@@ -71,6 +71,8 @@ cover: ## Go coverage, failing below the floor in coverage.floor
 
 e2e: ## Boot, sign up and in, probe apps, kill, recover, stop and clean (its own data)
 	@./scripts/local.sh e2e
+e2e-down: ## Stop what a cut-off e2e run left; fails if anything is still alive
+	@./scripts/local.sh e2e_down
 
 lint: ## Shell syntax, go vet, schema, Helm lint and template
 	bash -n scripts/local.sh

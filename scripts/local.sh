@@ -89,9 +89,17 @@ git_setting() {
 # Forge access for this process only. The empty helper drops every earlier one,
 # so no other is handed (or stores) the token.
 module_access() {
-  local repo private=""
+  local repo private="" helper='!hanzo auth git-credential'
+  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    # A job uses the credential it was given, and nothing signed in on its host.
+    [[ -n "${CLOUD_MODULE_TOKEN:-}" && ! -e "$HOME/.netrc" ]] ||
+      { echo "[error] CI needs CLOUD_MODULE_TOKEN and no ~/.netrc; the host's sign-in is never used" >&2; exit 1; }
+    export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+    # shellcheck disable=SC2016 # git expands these when it runs the helper
+    helper='!f() { [ "$1" != get ] || printf "username=x-access-token\npassword=%s\n" "$CLOUD_MODULE_TOKEN"; }; f'
+  fi
   git_setting "credential.$FORGE.helper" ''
-  git_setting "credential.$FORGE.helper" '!hanzo auth git-credential'
+  git_setting "credential.$FORGE.helper" "$helper"
   for repo in $PRIVATE_REPOS; do
     git_setting "url.$FORGE/$repo.insteadOf" "https://github.com/$repo"
     private="${private:+$private,}github.com/$repo"
@@ -102,6 +110,7 @@ module_access() {
 # whoami asks the identity service, so only these words mean signed out.
 check_sign_in() {
   local out
+  [[ -z "${GITHUB_ACTIONS:-}" ]] || return 0
   out="$(hanzo auth whoami 2>&1)" && return 0
   if [[ "$out" =~ not\ signed\ in|signed\ out|userinfo\ failed\ \(401|session\ has\ ended ]]; then
     echo "[sign-in] not signed in: run 'hanzo auth login', then 'make setup'"
@@ -314,11 +323,32 @@ members() {
   done
 }
 
-# Everything of <name> that is still running, the leader of an older run included.
+# The process and everything started under it.
+tree_of() {
+  ps -axo pid=,ppid= | awk -v root="$1" '{ parent[$1] = $2 }
+    END { for (p in parent) for (q = p; q in parent && q > 1; q = parent[q]) if (q == root) { print p; break } }'
+}
+
+# Those recorded for <name> that still live: same number, same start time.
+recorded() {
+  local pid since
+  while read -r pid since; do
+    [[ "$(started_of "$pid" 2>/dev/null)" != "$since" ]] || echo "$pid"
+  done 2>/dev/null <"$RUN/$1.children" || true
+}
+
+# Everything of <name> that is still running: its group, what a live host started,
+# and what was recorded, whatever folder it runs from.
 running() {
-  local pids; pids="$(members "$1")"
-  ! alive "$1" || pids="$(printf '%s\n%s' "$pids" "$(cat "$RUN/$1.pid")")"
+  local pids; pids="$(members "$1"; recorded "$1")"
+  ! alive "$1" || pids="$(printf '%s\n' "$pids"; tree_of "$(cat "$RUN/$1.pid")")"
   echo "$pids" | awk 'NF && !seen[$0]++'
+}
+
+record() {
+  local pid
+  for pid in $(running "$1"); do echo "$pid $(started_of "$pid")"; done >"$RUN/$1.children.new"
+  mv -f "$RUN/$1.children.new" "$RUN/$1.children"
 }
 
 # launch <name> <folder> <command...>: starts the command with only PASS, what
@@ -502,10 +532,11 @@ cmd_up() {
   take_lock
   local name
   for name in cloud web; do
-    alive "$name" || [[ -z "$(members "$name")" ]] ||
+    alive "$name" || [[ -z "$(running "$name")" ]] ||
       { echo "[error] a previous run is still partly alive: run \`make down\`" >&2; exit 1; }
   done
   if alive cloud; then check_running; else start_cloud; fi
+  record cloud
 
   if up_url "$HANZOD_URL/healthz"; then echo "[ok]   hanzod serving at $HANZOD_URL (its own network and settings)"
   else echo "[skip] hanzod: none at $HANZOD_URL"; fi
@@ -563,7 +594,7 @@ cmd_down() {
       kept=1
       continue
     fi
-    rm -f "$file" "$RUN/$name.start" "$RUN/$name.rev" "$RUN/$name.net"
+    rm -f "$file" "$RUN/$name.start" "$RUN/$name.rev" "$RUN/$name.net" "$RUN/$name.children"
   done
   return $kept
 }
@@ -586,6 +617,7 @@ cmd_status() {
     alive "$name" || continue
     pid="$(cat "$RUN/$name.pid")"
     echo "[up]   $name (pid $pid, $(tree_mb "$pid"))"
+    record "$name"
     [[ "$name" == cloud && -f "$RUN/cloud.rev" ]] || continue
     echo "       rev: $(cat "$RUN/cloud.rev")"
     echo "       network: $(cat "$RUN/cloud.net" 2>/dev/null || echo unrecorded)"
@@ -636,37 +668,49 @@ free_block() {
   return 1
 }
 
+# step <label> <command...>: ok, skipped (the command returns 3) or failed.
 step() {
-  local label="$1"
+  local label="$1" rc=0
   shift
-  if "$@"; then echo "[e2e] ok   $label"; else echo "[e2e] FAIL $label"; exit 1; fi
+  "$@" || rc=$?
+  case $rc in
+    0) echo "[e2e] ok   $label"; PASSED=$((PASSED + 1)) ;;
+    3) echo "[e2e] SKIP $label"; SKIPPED=$((SKIPPED + 1)) ;;
+    *) echo "[e2e] FAIL $label"; exit 1 ;;
+  esac
 }
 
 stack_ready() { local out; out="$(cmd_status)" && echo "$out" && [[ "$out" == *"[ok]   ready"* ]]; }
 
-# A killed host may leave its apps: up must then refuse and down must stop them.
-host_killed() {
-  local left out
-  kill -9 "$(cat "$RUN/cloud.pid")" || return 1
-  sleep 5
-  left="$(members cloud)"
-  if [[ -z "$left" ]]; then
-    echo "[e2e] SKIP refusing over a killed host: its apps died with it"
-    "$SELF" down
-    return
-  fi
-  if out="$("$SELF" up 2>&1)" || [[ "$out" != *"partly alive"* ]]; then
-    echo "$out"
-    return 1
-  fi
-  "$SELF" down || return 1
-  # shellcheck disable=SC2086 # a list of pids
-  ! kill -0 $left 2>/dev/null
+# Kills the host, remembering every process it had first.
+kill_host() {
+  record cloud
+  LEFT="$(cat "$RUN/cloud.children")"
+  kill -9 "$(cat "$RUN/cloud.pid")" && sleep 5
+}
+
+refuses_partly_alive() {
+  local out
+  [[ -n "$(running cloud)" ]] || { echo "its apps died with the host, so there is nothing to refuse"; return 3; }
+  if out="$("$SELF" up 2>&1)" || [[ "$out" != *"partly alive"* ]]; then echo "$out"; return 1; fi
+}
+
+# None of the processes seen before the kill is alive, wherever it ran.
+no_survivors() {
+  local pid since
+  while read -r pid since; do
+    [[ -z "$pid" || "$(started_of "$pid" 2>/dev/null)" != "$since" ]] || { echo "still alive: $pid"; return 1; }
+  done <<<"$LEFT"
 }
 
 ports_closed() {
   local port
-  for port in $(seq "$PORT" $((PORT + 6))); do ! listening "$port" || return 1; done
+  for port in $(seq "$1" $(($1 + 6))); do ! listening "$port" || { echo "port $port is still open"; return 1; }; done
+}
+
+restart_keeps_data() {
+  [[ "${RESTART_KEEPS_DATA:-}" == 1 ]] ||
+    { echo "hanzoai/sqlite without cgo saves only on close (upstream)"; return 3; }
 }
 
 # The run a release is checked with, in a state folder and ports of its own:
@@ -677,19 +721,33 @@ cmd_e2e() {
   PORT="$(free_block)"
   export PORT HANZO_DIR NETWORK=devnet APP_DIR="" HANZOD_PORT=1 APP_PORT=1 E2E_OWN_STACK=1
   CLOUD_URL="http://127.0.0.1:$PORT"
+  PASSED=0 SKIPPED=0 LEFT=""
   trap '"$SELF" down >/dev/null 2>&1 || true' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   step "up" "$SELF" up
+  echo "$PORT" >"$STATE/port"
   step "status reports ready" stack_ready
   step "sign up, sign in and the local suite" "$SELF" suite
-  [[ "${RESTART_KEEPS_DATA:-}" == 1 ]] ||
-    echo "[e2e] SKIP accounts survive a restart: hanzoai/sqlite without cgo saves only on close (upstream)"
+  step "accounts survive a restart" restart_keeps_data
   step "every app route answers" "$SELF" apps
-  step "up refuses a killed run and down stops it" host_killed
+  step "kill the host" kill_host
+  step "up refuses a partly alive run" refuses_partly_alive
+  step "down after the kill" "$SELF" down
+  step "no process survived the kill" no_survivors
   step "up again" "$SELF" up
   step "down" "$SELF" down
-  step "nothing left listening" ports_closed
+  step "nothing left listening" ports_closed "$PORT"
   step "clean the run's data" env CONFIRM=data "$SELF" clean
-  echo "[e2e] passed"
+  echo "[e2e] passed: $PASSED ok, $SKIPPED skipped"
+}
+
+# After a run that was cut off: stops what it left and fails if anything remains.
+cmd_e2e_down() {
+  SELF="$ROOT/scripts/local.sh"
+  [[ "$STATE" == "$ROOT/.e2e" ]] || exec env HANZO_DIR="$ROOT/.e2e" "$SELF" e2e_down
+  cmd_down
+  [[ ! -f "$STATE/port" ]] || ports_closed "$(cat "$STATE/port")"
 }
 
 cmd_logs() {
@@ -704,7 +762,7 @@ cmd_clean() {
   shopt -s nullglob
   local file
   for file in "$RUN"/*.pid; do
-    { ! kill -0 "$(cat "$file")" 2>/dev/null && [[ -z "$(members "$(basename "$file" .pid)")" ]]; } ||
+    { ! kill -0 "$(cat "$file")" 2>/dev/null && [[ -z "$(running "$(basename "$file" .pid)")" ]]; } ||
       { echo "[error] a process recorded in $file is running: make down first" >&2; exit 1; }
   done
   rm -rf "${ROOT:?}/bin" "$ROOT/e2e/node_modules" "$ROOT/e2e/coverage" "$ROOT/e2e/.vitest"
@@ -718,7 +776,7 @@ cmd_clean() {
 }
 
 case "${1:-}" in
-  up | down | status | apps | logs | clean | access | suite | e2e) "cmd_$1" ;;
+  up | down | status | apps | logs | clean | access | suite | e2e | e2e_down) "cmd_$1" ;;
   build) build ;;
   *) echo "usage: make help" >&2; exit 2 ;;
 esac
