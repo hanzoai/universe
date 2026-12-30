@@ -49,10 +49,11 @@ jobs:
       - run: make test E2E=0
       - run: make cover
 
-  # Skipped until CLOUD_MODULE_TOKEN is provisioned and CLOUD_MODULE_ACCESS is `true`:
-  # a job's own token cannot read the private modules the pinned cloud builds from.
+  # Push to main only: a pull request never sees the module token. Skipped until
+  # CLOUD_MODULE_TOKEN is provisioned and CLOUD_MODULE_ACCESS is `true`, since a
+  # job's own token cannot read the private modules the pinned cloud builds from.
   boot:
-    if: vars.CLOUD_MODULE_ACCESS == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CLOUD_MODULE_ACCESS == 'true'
     runs-on: linux-amd64
     timeout-minutes: 90
     env:
@@ -67,9 +68,11 @@ jobs:
         with:
           node-version: 22
       - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
-      - run: make e2e
+      # The only step that holds the token: it downloads and runs nothing.
+      - run: make e2e-modules
         env:
           CLOUD_MODULE_TOKEN: ${{ secrets.CLOUD_MODULE_TOKEN }}
+      - run: make e2e
       # A cancelled run is killed without cleaning up.
       - if: always()
         run: make e2e-down
