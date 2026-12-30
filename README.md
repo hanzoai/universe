@@ -2,19 +2,33 @@
 
 The entire Hanzo cloud on one machine or a multi-node cluster, declared from one schema.
 
-## Quickstart
-
-Requires Go 1.25+ and git. No Docker, no account, no keys.
+## Getting started
 
 ```bash
-make up        # build hanzoai/cloud at the pinned release and start locally
-make status    # running processes, active revision, and memory footprint
-make apps      # probe every app route (ok / refuse / absent / fail)
-make e2e       # run local E2E suite (01-04, 07); make e2e-live for public checks
-make down      # stop local processes
+make setup     # check tools, sign-in and module access (Go 1.27.5, git, curl, openssl, helm, Node, hanzo)
+make up        # build hanzoai/cloud at the pinned release and start it, as devnet
+make test      # Go tests, e2e typecheck and the local suite (LIVE=1 adds public checks)
+make status    # processes, revision, network and memory
+make down      # stop
 ```
 
-Overrides: `APPS="iam audit ai" make up`, `PORT=9000 make up`, `HANZO_CLOUD_DIR=<dir>`, `CLOUD_BIN=<bin>`, `APP_DIR=<web-dir>`.
+**Local accounts and data do not survive yet, whether the stack is stopped cleanly (`make down`) or crashes.** `hanzoai/sqlite` built without cgo saves only on close, and the cloud host does not close lazily started apps. It is being fixed upstream. Once the pinned library has the fix, `RESTART_KEEPS_DATA=1 make test` proves it: the restart test in `e2e/tests/08-restart-keeps-data.test.ts` is listed as skipped until then.
+
+No Docker. **Building the stack is not open to outsiders today:** the pinned cloud depends on private modules, so `make up` needs `hanzo auth login` with an account that can read them; `make setup` names any it cannot. `make lint` and the schema work without it.
+
+A cold start needs about 15 GB of disk for the module and build caches, and 4.5 GB of memory for the stack (11.5 GB after `make apps`).
+
+`make help` lists the rest, among them `make logs`, `make apps` (probe every app route) and `make clean`.
+
+Ports of the pinned cloud that listen on all interfaces, with no setting to change it: tasks (`PORT+3`), Kafka (`PORT+5`), AMQP (`PORT+6`) and telemetry (4317, 4318). The Kafka and AMQP apps are not built, so nothing answers behind those two. Keep the machine behind a firewall.
+
+Overrides for `make up`: `NETWORK=testnet`, `APPS="iam audit ai"`, `PORT=9000`, `HANZO_CLOUD_DIR=<dir>`, `CLOUD_BIN=<bin>`, `APP_DIR=<web-dir>`. `up` starts no other daemon.
+
+The stack starts from an empty environment: model keys and other credentials in your shell are not passed on unless you name them, as in `PASS_ENV="OPENAI_API_KEY" make up`.
+
+What the local copy contacts: at start the pinned cloud fetches cloud providers' public address-range lists (no off switch, `apps/event/clouds.go:56`) and probes an object-store address that does not resolve on a laptop; in the tested run nothing else left the machine.
+
+This repository deploys nothing. Hanzo's own production is declared elsewhere, in a private repository; `make devnet`, `make testnet` and `make mainnet` only read: what [`networks.yaml`](./networks.yaml) declares and whether its endpoints answer (mainnet asks for `CONFIRM=mainnet` and an admin sign-in for more than the ids).
 
 ## Local Footprint
 
@@ -40,7 +54,7 @@ Four orthogonal source-of-truth files drive every target (Kubernetes, systemd, c
 | [`charts/service/`](./charts/service) | Single Helm chart emitting Kubernetes + native systemd/compose manifests |
 
 ```bash
-make check                                                   # validate schema, hygiene, tests, and Helm
+make lint                                                    # schema, hygiene, vet and Helm
 make render PROFILE=ha | helm template ha charts/service -f - # render a profile to K8s + native manifests
 make render PROFILE=ha,distributed,reseller | helm template prod charts/service -f -
 ```
