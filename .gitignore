@@ -1,5 +1,7 @@
 # Local runtime & state
-.hanzo/
+.hanzo/*
+!.hanzo/workflows/
+.e2e/
 *.db
 *.db-shm
 *.db-wal
