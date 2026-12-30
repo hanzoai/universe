@@ -24,6 +24,7 @@ type Release struct {
 	Repo       string `yaml:"repo"`
 	Tag        string `yaml:"tag"`
 	Digest     string `yaml:"digest"`
+	Commit     string `yaml:"commit"`
 	SourceOnly bool   `yaml:"sourceOnly"`
 	Source     string `yaml:"source"`
 }
@@ -75,6 +76,7 @@ type Universe struct {
 
 var (
 	digestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	commitRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	rpcURLRe = regexp.MustCompile(`^https://.+/v1/bc/C/rpc$`)
 	secretRe = regexp.MustCompile(`(sk-[A-Za-z0-9]{20,}|gh[po]_[A-Za-z0-9]{20,})`)
 
@@ -107,7 +109,7 @@ var (
 
 func main() {
 	if len(os.Args) < 2 {
-		die("usage: universe <check|render|pin|apps> [flags]")
+		die("usage: universe <check|render|pin|network|apps> [flags]")
 	}
 	switch os.Args[1] {
 	case "check":
@@ -134,15 +136,39 @@ func main() {
 	case "pin":
 		fs := flag.NewFlagSet("pin", flag.ExitOnError)
 		root := fs.String("root", ".", "repository root")
+		commit := fs.Bool("commit", false, "print the pinned commit, not the tag")
 		_ = fs.Parse(os.Args[2:])
 		if fs.NArg() != 1 {
-			die("usage: universe pin [--root dir] <release-id>")
+			die("usage: universe pin [--root dir] [--commit] <release-id>")
 		}
-		tag, err := runPin(*root, fs.Arg(0))
+		rel, err := runPin(*root, fs.Arg(0))
 		if err != nil {
 			die(err.Error())
 		}
-		fmt.Println(tag)
+		if !*commit {
+			fmt.Println(rel.Tag)
+		} else if rel.Commit == "" {
+			die(fmt.Sprintf("release %q pins no commit", fs.Arg(0)))
+		} else {
+			fmt.Println(rel.Commit)
+		}
+	case "network":
+		fs := flag.NewFlagSet("network", flag.ExitOnError)
+		root := fs.String("root", ".", "repository root")
+		ids := fs.Bool("ids", false, "print only the declared ids")
+		_ = fs.Parse(os.Args[2:])
+		if fs.NArg() != 1 {
+			die("usage: universe network [--root dir] [--ids] <mainnet|testnet|devnet>")
+		}
+		probe := health
+		if *ids {
+			probe = nil
+		}
+		out, err := runNetwork(*root, fs.Arg(0), probe)
+		if err != nil {
+			die(err.Error())
+		}
+		fmt.Print(out)
 	case "apps":
 		if len(os.Args) < 4 {
 			die("usage: universe apps <base-url> <manifest.go> [skipped...]")
@@ -206,19 +232,55 @@ func loadUniverse(root string) (*Universe, error) {
 	}, nil
 }
 
-func runPin(root, id string) (string, error) {
+func runPin(root, id string) (Release, error) {
 	var rf ReleasesFile
 	if err := loadYAML(filepath.Join(root, "releases.yaml"), &rf); err != nil {
-		return "", err
+		return Release{}, err
 	}
 	rel, ok := rf.Releases[id]
 	if !ok {
-		return "", fmt.Errorf("unknown release %q", id)
+		return Release{}, fmt.Errorf("unknown release %q", id)
 	}
 	if rel.Tag == "" {
-		return "", fmt.Errorf("release %q has no tag", id)
+		return Release{}, fmt.Errorf("release %q has no tag", id)
 	}
-	return rel.Tag, nil
+	return rel, nil
+}
+
+// runNetwork lists what networks.yaml declares for one environment. With a
+// probe it adds each network's client, RPC URL and what its health check says.
+func runNetwork(root, env string, probe func(rpcURL string) string) (string, error) {
+	if _, ok := environments[env]; !ok {
+		return "", fmt.Errorf("unknown network %q: mainnet, testnet or devnet", env)
+	}
+	var nf NetworksFile
+	if err := loadYAML(filepath.Join(root, "networks.yaml"), &nf); err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	for _, fam := range families {
+		n, ok := nf.Networks[fam][env]
+		if !ok {
+			return "", fmt.Errorf("networks.yaml declares no %s %s", fam, env)
+		}
+		fmt.Fprintf(&out, "%-6s %-8s networkId %d  chainId %d\n", fam, env, n.NetworkID, n.ChainID)
+		if probe != nil {
+			fmt.Fprintf(&out, "       client %s  %s\n       %s\n", n.Client, n.RPCURL, probe(n.RPCURL))
+		}
+	}
+	return out.String(), nil
+}
+
+// health asks the public endpoint beside an RPC URL, without credentials.
+func health(rpcURL string) string {
+	base, _, _ := strings.Cut(rpcURL, "/v1/")
+	client := &http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Get(base + "/healthz")
+	if err != nil {
+		return base + "/healthz: no answer"
+	}
+	resp.Body.Close()
+	return fmt.Sprintf("%s/healthz: HTTP %d", base, resp.StatusCode)
 }
 
 func runCheck(root string) error {
@@ -233,6 +295,9 @@ func runCheck(root string) error {
 		addErr("releases.yaml: empty releases map")
 	}
 	for id, r := range u.Releases {
+		if r.Commit != "" && !commitRe.MatchString(r.Commit) {
+			addErr("releases.%s: commit %q must be 40 hex", id, r.Commit)
+		}
 		if r.Source == "" {
 			addErr("releases.%s: missing source", id)
 		}
@@ -629,7 +694,7 @@ func runApps(base, manifestPath string, skippedArgs []string) error {
 
 		var verdict, codeStr, note string
 		if skipped[name] {
-			verdict, codeStr, note = "absent", "-", "source needs private modules, not built"
+			verdict, codeStr, note = "absent", "-", "not built for this stack"
 		} else {
 			path := prefix
 			code, body := readURL(prefix)

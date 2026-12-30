@@ -4,6 +4,8 @@ releases:
   cloud:
     repo: ghcr.io/hanzoai/cloud
     tag: "1.801.613"
+    # The commit the tag names; a moved tag is refused, not built.
+    commit: c71fd4570e23edd1d4216162b5b3e6d0dc1f6101
     digest: sha256:ea418959784a7924dda2d89789b51bcb820efe15a5374c0c610065e5bab74e6e
     source: github.com/hanzoai/cloud
 

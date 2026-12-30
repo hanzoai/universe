@@ -206,6 +206,32 @@ services:
 	})
 }
 
+func TestNetwork(t *testing.T) {
+	root := repoRoot(t)
+	ids, err := runNetwork(root, "devnet", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"lux ", "hanzo ", "zoo ", "networkId 3", "chainId 36964"} {
+		if !strings.Contains(ids, want) {
+			t.Fatalf("devnet output lacks %q:\n%s", want, ids)
+		}
+	}
+	if strings.Contains(ids, "https://") {
+		t.Fatalf("ids only must not name endpoints:\n%s", ids)
+	}
+	full, err := runNetwork(root, "devnet", func(string) string { return "probed" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(full, "client hanzod") || !strings.Contains(full, "probed") {
+		t.Fatalf("detail lacks client or probe:\n%s", full)
+	}
+	if _, err := runNetwork(root, "local", nil); err == nil {
+		t.Fatal("expected an unknown network to fail")
+	}
+}
+
 // The machine runs exactly one hanzod, with no engine, router or Kai service beside it.
 func TestOneHanzodPerMachine(t *testing.T) {
 	root := repoRoot(t)
