@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "vitest run tests/01* tests/02* tests/03* tests/04* tests/07*",
+    "test:restart": "vitest run tests/08-restart-keeps-data.test.ts",
     "test:live": "vitest run tests/05* tests/06*",
     "test:schema": "vitest run tests/07-schema-and-helm.test.ts",
     "typecheck": "tsc --noEmit"

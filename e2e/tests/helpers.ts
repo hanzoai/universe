@@ -14,7 +14,7 @@ export const HANZOD_TOKEN = process.env.E2E_HANZOD_TOKEN || process.env.HANZOD_T
 
 export const PUBLIC_API_URL = (process.env.E2E_PUBLIC_API_URL || "https://api.hanzo.ai").replace(/\/+$/, "");
 export const PUBLIC_WEB_URL = (process.env.E2E_PUBLIC_WEB_URL || "https://hanzo.ai").replace(/\/+$/, "");
-export const PUBLIC_ID_URL = (process.env.E2E_PUBLIC_ID_URL || "https://hanzo.id").replace(/\/+$/, "");
+export const PUBLIC_ID_URL = (process.env.E2E_PUBLIC_ID_URL || "https://hanzo.ai").replace(/\/+$/, "");
 export const PUBLIC_KMS_URL = (process.env.E2E_PUBLIC_KMS_URL || "https://kms.hanzo.ai").replace(/\/+$/, "");
 export const PUBLIC_APP_URL = (process.env.E2E_PUBLIC_APP_URL || "https://hanzo.app").replace(/\/+$/, "");
 export const PUBLIC_LIVE_ENABLED = process.env.E2E_PUBLIC !== "0";

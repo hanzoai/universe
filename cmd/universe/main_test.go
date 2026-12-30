@@ -2,11 +2,17 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -232,6 +238,94 @@ func TestNetwork(t *testing.T) {
 	}
 }
 
+// The forge token goes to our helper only, and each way of failing has its own words.
+func TestModuleAccess(t *testing.T) {
+	var status atomic.Int32
+	forge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The forge's words when it cannot reach IAM to verify a token.
+		if status.Load() == -1 {
+			w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+			// git does not show this body, so only asking again reads it.
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			fmt.Fprint(w, "invalid Hanzo IAM token: unavailable\n")
+			return
+		}
+		if code := int(status.Load()); code != 0 {
+			w.WriteHeader(code)
+			return
+		}
+		if _, _, ok := r.BasicAuth(); !ok {
+			w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/info/refs"):
+			fmt.Fprint(w, strings.Repeat("a", 40)+"\trefs/heads/main\n")
+		case strings.HasSuffix(r.URL.Path, "/HEAD"):
+			fmt.Fprint(w, "ref: refs/heads/main\n")
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer forge.Close()
+
+	tmp := t.TempDir()
+	stored := filepath.Join(tmp, "stored")
+	mustWrite(t, filepath.Join(tmp, "gitconfig"), fmt.Sprintf("[credential]\n\thelper = \"!f() { cat >>'%s'; }; f\"\n", stored))
+	bin := filepath.Join(tmp, "bin")
+	stub := func(name, body string) {
+		mustWrite(t, filepath.Join(bin, name), "#!/bin/sh\n"+body+"\n")
+		if err := os.Chmod(filepath.Join(bin, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stub("sleep", "exit 0")
+	signedIn := `[ "$2" = git-credential ] && [ "$3" = get ] && printf 'username=u\npassword=forge-token\n'; exit 0`
+	stub("hanzo", signedIn)
+
+	access := func() (string, error) {
+		cmd := exec.Command(filepath.Join(repoRoot(t), "scripts", "local.sh"), "access")
+		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "HOME="+tmp, "FORGE="+forge.URL,
+			"GIT_CONFIG_GLOBAL="+filepath.Join(tmp, "gitconfig"), "GIT_CONFIG_SYSTEM=/dev/null",
+			"NO_PROXY=127.0.0.1", "no_proxy=127.0.0.1")
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	if out, err := access(); err != nil || !strings.Contains(out, "read access to all 14") {
+		t.Fatalf("access: err=%v\n%s", err, out)
+	}
+	if b, err := os.ReadFile(stored); err == nil {
+		t.Fatalf("another credential helper was handed the forge token:\n%s", b)
+	}
+	for code, want := range map[int32]string{403: "[refused]", 401: "[refused]", 502: "[forge]", 503: "[forge]", -1: "[forge]"} {
+		status.Store(code)
+		out, err := access()
+		if err == nil || !strings.Contains(out, want) {
+			t.Fatalf("status %d: err=%v, want %q in\n%s", code, err, want, out)
+		}
+		if (code >= 500 || code == -1) && !strings.Contains(out, "retry 5 of 5") {
+			t.Fatalf("status %d was not retried five times:\n%s", code, out)
+		}
+	}
+	// What the CLI prints when whoami fails.
+	const login = " \\`hanzo auth login\\`"
+	for said, want := range map[string]string{
+		"Error: not signed in to hanzo — run" + login:                                            "not signed in: run",
+		"Error: signed out — sign in" + login:                                                    "not signed in: run",
+		"Error: userinfo failed (401 Unauthorized): session may be expired — run" + login:        "not signed in: run",
+		"Error: userinfo failed (503 Service Unavailable): session may be expired — run" + login: "could not check your sign-in",
+		"Error: calling IAM userinfo":                                                            "could not check your sign-in",
+	} {
+		stub("hanzo", "echo \""+said+"\" >&2; exit 1")
+		if out, err := access(); err == nil || !strings.Contains(out, "[sign-in] "+want) {
+			t.Fatalf("whoami said %q: err=%v, want %q in\n%s", said, err, want, out)
+		}
+	}
+}
+
 // The machine runs exactly one hanzod, with no engine, router or Kai service beside it.
 func TestOneHanzodPerMachine(t *testing.T) {
 	root := repoRoot(t)
@@ -255,7 +349,10 @@ func TestOneHanzodPerMachine(t *testing.T) {
 // Regression test for issue #10: managed clone checkout/re-stamp, cache reuse,
 // missing tag, dirty clone, explicit HANZO_CLOUD_DIR override, and running-revision mismatch.
 func TestLocalLauncherPinTracking(t *testing.T) {
-	tmp := t.TempDir()
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	work := filepath.Join(tmp, "work")
 	bare := filepath.Join(tmp, "cloud.git")
 	repo := filepath.Join(tmp, "universe")
@@ -272,8 +369,18 @@ func TestLocalLauncherPinTracking(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The launcher reads the pin with the repository's own tool.
+	for _, f := range []string{"go.mod", "go.sum", "cmd/universe/main.go"} {
+		b, err := os.ReadFile(filepath.Join(repoRoot(t), f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustWrite(t, filepath.Join(repo, f), string(b))
+	}
+
+	commits := map[string]string{}
 	writePin := func(tag string) {
-		mustWrite(t, filepath.Join(repo, "releases.yaml"), fmt.Sprintf("releases:\n  cloud:\n    repo: ghcr.io/hanzoai/cloud\n    tag: %q\n    digest: sha256:ea418959784a7924dda2d89789b51bcb820efe15a5374c0c610065e5bab74e6e\n    source: github.com/hanzoai/cloud\n", tag))
+		mustWrite(t, filepath.Join(repo, "releases.yaml"), fmt.Sprintf("releases:\n  cloud:\n    repo: ghcr.io/hanzoai/cloud\n    tag: %q\n    commit: %q\n    digest: sha256:ea418959784a7924dda2d89789b51bcb820efe15a5374c0c610065e5bab74e6e\n    source: github.com/hanzoai/cloud\n", tag, commits[tag]))
 	}
 
 	// Build a bare git repo with two tagged revisions: v1.0.0 and v2.0.0.
@@ -284,13 +391,21 @@ func TestLocalLauncherPinTracking(t *testing.T) {
 	runGit(t, work, "remote", "add", "origin", bare)
 
 	writeFakeCloud := func(ver string) {
-		mustWrite(t, filepath.Join(work, "go.mod"), "module example.com/fakecloud\n\ngo 1.25\n")
+		// One private module, served from the tree, so that fetching it can fail.
+		mustWrite(t, filepath.Join(work, "go.mod"), "module example.com/fakecloud\n\ngo 1.25\n\nrequire github.com/luxfi/kms v1.0.0\n\nreplace github.com/luxfi/kms => ./kms\n")
+		mustWrite(t, filepath.Join(work, "kms", "go.mod"), "module github.com/luxfi/kms\n\ngo 1.25\n")
+		mustWrite(t, filepath.Join(work, "plugin", "ping", "main.go"), "package main\n\nfunc main() {}\n")
 		mustWrite(t, filepath.Join(work, "cmd", "cloud", "main.go"), fmt.Sprintf(`package main
 import (
 	"flag"
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
 )
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
@@ -302,10 +417,28 @@ func main() {
 	_ = flag.String("domain", "", "")
 	_ = flag.String("iam-issuer", "", "")
 	flag.Parse()
+	// As the real cloud: a sandbox network refuses production payment settings.
+	if n := os.Getenv("CLOUD_NETWORK"); (n == "devnet" || n == "testnet") &&
+		(os.Getenv("KUBECONFIG") != "/dev/null" || os.Getenv("CLOUD_PUBSUB_HOST") != "127.0.0.1" || os.Getenv("SQUARE_ENVIRONMENT") != "sandbox" || os.Getenv("SQUARE_ACCESS_TOKEN") != "") {
+		fmt.Fprintln(os.Stderr, "sandbox money: refused")
+		os.Exit(1)
+	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("/env", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, strings.Join(os.Environ(), "\n")) })
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "ok") })
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, %q) })
-	_ = http.ListenAndServe(*listen, mux)
+	// An app process: in the host's group and folder, and outliving a killed host.
+	app := exec.Command("sleep", "600")
+	if err := app.Start(); err == nil {
+		_ = os.WriteFile("app.pid", []byte(fmt.Sprint(app.Process.Pid)), 0o600)
+	}
+	// As a store sealed on close: written only after a slow, clean stop.
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM)
+	go func() { _ = http.ListenAndServe(*listen, mux) }()
+	<-stop
+	time.Sleep(13 * time.Second)
+	_ = os.WriteFile("sealed", []byte("yes"), 0o600)
 }
 `, ver, ver))
 		mustWrite(t, filepath.Join(work, "cmd", "fleet", "main.go"), `package main
@@ -339,6 +472,7 @@ func main() {
 	runGit(t, work, "tag", "v2.0.0")
 	shaB := strings.TrimSpace(runGit(t, work, "rev-parse", "HEAD"))
 	runGit(t, work, "push", "origin", "HEAD", "--tags")
+	commits["1.0.0"], commits["2.0.0"], commits["9.9.9"] = shaA, shaB, shaA
 
 	runLocal := func(extraEnv []string, args ...string) (string, error) {
 		cmd := exec.Command(localSh, args...)
@@ -364,7 +498,7 @@ func main() {
 		t.Fatalf("got binary version %q, want v1.0.0", got)
 	}
 	stampA := readStr(t, stampPath)
-	wantStampA := fmt.Sprintf("mode=pinned tag=1.0.0 sha=%s apps=all", shaA)
+	wantStampA := fmt.Sprintf("mode=pinned tag=1.0.0 sha=%s apps=all without=kafka,amqp", shaA)
 	if stampA != wantStampA {
 		t.Fatalf("stamp A = %q, want %q", stampA, wantStampA)
 	}
@@ -395,10 +529,83 @@ func main() {
 		t.Fatalf("got binary version %q, want v2.0.0", got)
 	}
 	stampB := readStr(t, stampPath)
-	wantStampB := fmt.Sprintf("mode=pinned tag=2.0.0 sha=%s apps=all", shaB)
+	wantStampB := fmt.Sprintf("mode=pinned tag=2.0.0 sha=%s apps=all without=kafka,amqp", shaB)
 	if stampB != wantStampB {
 		t.Fatalf("stamp B = %q, want %q", stampB, wantStampB)
 	}
+
+	// A forge that does not answer fails the build; only a refusal leaves an app
+	// out, and that build is not stamped as holding every app.
+	stubs := filepath.Join(tmp, "stubs")
+	stub := func(name, body string) {
+		mustWrite(t, filepath.Join(stubs, name), "#!/bin/sh\n"+body+"\n")
+		if err := os.Chmod(filepath.Join(stubs, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub("sleep", "exit 0")
+	stub("hanzo", "exit 0")
+	stub("go", `if [ "$1 $2" = "mod download" ]; then
+  [ "$FORGE_SAYS" = outage ] && { echo "fatal: The requested URL returned error: 502" >&2; exit 1; }
+  [ "$FORGE_SAYS" = refused ] && { echo "fatal: Authentication failed" >&2; exit 1; }
+fi
+if [ "$1" = list ] && [ "$FORGE_SAYS" = refused ]; then
+  echo 'example.com/fakecloud/plugin/secret "github.com/luxfi/kms: not readable"'
+  exit 0
+fi
+exec '`+goBin+`' "$@"`)
+	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer refusing.Close()
+	forgeSays := func(what string) []string {
+		return []string{"PATH=" + stubs + ":" + os.Getenv("PATH"), "FORGE=" + refusing.URL, "FORGE_SAYS=" + what,
+			"NO_PROXY=127.0.0.1", "no_proxy=127.0.0.1"}
+	}
+	writePin("1.0.0")
+	if out, err := runLocal(forgeSays("outage"), "build"); err == nil || !strings.Contains(out, "[forge]") {
+		t.Fatalf("build while the forge is down: err=%v out=%s", err, out)
+	}
+	if got := readStr(t, stampPath); got != wantStampB {
+		t.Fatalf("a failed build changed the stamp: %q", got)
+	}
+	out, err := runLocal(forgeSays("refused"), "build")
+	if err != nil || !strings.Contains(out, "apps not built") {
+		t.Fatalf("build with a refused module: err=%v out=%s", err, out)
+	}
+	if got := readStr(t, stampPath); !strings.Contains(got, "apps=partial") || !strings.Contains(got, "missing=secret") || strings.Contains(got, "apps=all") {
+		t.Fatalf("partial build stamped %q", got)
+	}
+	writePin("2.0.0")
+	if out, err := runLocal(nil, "build"); err != nil {
+		t.Fatalf("build after the outage: %v\n%s", err, out)
+	}
+	if got := readStr(t, stampPath); got != wantStampB {
+		t.Fatalf("full build stamped %q", got)
+	}
+
+	// With the pinned commit here, the source repository is not needed.
+	clone := filepath.Join(state, "cloud")
+	runGit(t, clone, "remote", "set-url", "origin", filepath.Join(tmp, "gone.git"))
+	if out, err := runLocal(nil, "build"); err != nil {
+		t.Fatalf("build with an unreachable origin: %v\n%s", err, out)
+	}
+	runGit(t, clone, "remote", "set-url", "origin", "file://"+bare)
+
+	// A tag that names another commit than the pinned one is not built.
+	commits["1.0.0"] = shaB
+	writePin("1.0.0")
+	if out, err := runLocal(nil, "build"); err == nil || !strings.Contains(out, "refusing to build") {
+		t.Fatalf("expected a moved tag to be refused, got err=%v out=%s", err, out)
+	}
+	if got := readStr(t, stampPath); got != wantStampB {
+		t.Fatalf("stamp mutated on a moved tag: got %q", got)
+	}
+	commits["1.0.0"] = shaA
 
 	// 4. Missing tag fails clearly and does NOT relabel stamp.
 	writePin("9.9.9")
@@ -438,28 +645,263 @@ func main() {
 		t.Fatalf("override stamp must be mode=override, got %q", overrideStamp)
 	}
 
+	// The home folder is never a state folder, and clean leaves an unmarked one alone.
+	home := filepath.Join(tmp, "home")
+	mustWrite(t, filepath.Join(home, "data", ".key"), "mine")
+	if out, err := runLocal([]string{"HOME=" + home, "HANZO_DIR=" + home, "CONFIRM=data"}, "clean"); err == nil {
+		t.Fatalf("clean accepted the home folder:\n%s", out)
+	}
+	if out, err := runLocal([]string{"HANZO_DIR=" + home, "CONFIRM=data"}, "clean"); err != nil || !strings.Contains(out, "not marked") {
+		t.Fatalf("clean of an unmarked folder: err=%v out=%s", err, out)
+	}
+	if out, err := runLocal([]string{"HANZO_DIR=" + home}, "build"); err == nil || !strings.Contains(out, "not empty") {
+		t.Fatalf("build claimed a folder it did not make: err=%v out=%s", err, out)
+	}
+	if got := readStr(t, filepath.Join(home, "data", ".key")); got != "mine" {
+		t.Fatalf("data outside the stack changed: %q", got)
+	}
+
+	// A default state folder that is a link out of the repository is refused.
+	outside := filepath.Join(tmp, "outside")
+	mustWrite(t, filepath.Join(outside, ".universe"), "")
+	mustWrite(t, filepath.Join(outside, "data", "keep"), "mine")
+	if err := os.Symlink(outside, filepath.Join(repo, ".hanzo")); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runLocal([]string{"HANZO_DIR=", "CONFIRM=data"}, "clean"); err == nil || !strings.Contains(out, "outside the repository") {
+		t.Fatalf("clean followed a linked state folder: err=%v out=%s", err, out)
+	}
+	if got := readStr(t, filepath.Join(outside, "data", "keep")); got != "mine" {
+		t.Fatalf("data outside the repository changed: %q", got)
+	}
+
+	// A managed source folder that is a link to a checkout is neither reset nor cleaned.
+	linked := filepath.Join(tmp, "linked")
+	mustWrite(t, filepath.Join(linked, ".universe"), "")
+	if err := os.Symlink(overrideDir, filepath.Join(linked, "cloud")); err != nil {
+		t.Fatal(err)
+	}
+	for _, verb := range []string{"build", "clean"} {
+		if out, err := runLocal([]string{"HANZO_DIR=" + linked}, verb); err == nil || !strings.Contains(out, "is a link") {
+			t.Fatalf("%s through a linked source folder: err=%v out=%s", verb, err, out)
+		}
+	}
+	if got := strings.TrimSpace(runGit(t, overrideDir, "rev-parse", "HEAD")); got != shaA {
+		t.Fatalf("linked checkout was moved to %s", got)
+	}
+	readStr(t, filepath.Join(overrideDir, "bin", ".built"))
+
 	// 7. Running cloud from older revision reports mismatch without silently restarting it.
 	port := freePortBlock(t)
 	writePin("1.0.0")
-	portEnv := []string{fmt.Sprintf("PORT=%d", port), "HANZOD_PORT=1", "APP_PORT=1", "TIMEOUT=15"}
+	portEnv := []string{fmt.Sprintf("PORT=%d", port), "HANZOD_PORT=1", "APP_PORT=1", "TIMEOUT=15",
+		"NETWORK=", "CLOUD_NETWORK=mainnet",
+		"SQUARE_ENVIRONMENT=production", "SQUARE_ACCESS_TOKEN=production",
+		"KUBECONFIG=" + filepath.Join(tmp, "kubeconfig"),
+		"SOME_TOKEN=secret", "XDG_RUNTIME_DIR=/run/user/0",
+		"CLOUD_IAM_ISSUER=https://elsewhere.test", "CLOUD_API_URL=https://elsewhere.test", "GIT_CONFIG_COUNT=0", "WANTED=yes", "PASS_ENV=WANTED CLOUD_NETWORK"}
 	if out, err := runLocal(portEnv, "up"); err != nil {
 		t.Fatalf("up 1.0.0 failed: %v\n%s", err, out)
 	}
 	t.Cleanup(func() { _, _ = runLocal(portEnv, "down") })
 	pidBefore := readStr(t, filepath.Join(state, "run", "cloud.pid"))
 
+	// Devnet although the caller's environment says mainnet, and nothing else of it.
+	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/env", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := "\n" + string(body) + "\n"
+	for _, want := range []string{"WANTED=yes", "CLOUD_NETWORK=devnet", "O11Y_PROBES=false",
+		fmt.Sprintf("CLOUD_IAM_ISSUER=http://127.0.0.1:%d", port), fmt.Sprintf("CLOUD_API_URL=http://127.0.0.1:%d", port), "HOME=" + filepath.Join(state, "home")} {
+		if !strings.Contains(got, "\n"+want+"\n") {
+			t.Fatalf("cloud lacks %q:\n%s", want, got)
+		}
+	}
+	for _, leaked := range []string{"SOME_TOKEN", "SQUARE_ACCESS_TOKEN", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY", "PASS_ENV", "CLOUD_REPO", "XDG_RUNTIME_DIR"} {
+		if strings.Contains(got, "\n"+leaked) {
+			t.Fatalf("cloud was handed %s:\n%s", leaked, got)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(state, "run", "*.env")); len(left) != 0 {
+		t.Fatalf("the environment file stayed on disk: %v", left)
+	}
+	refused := filepath.Join(tmp, "refused")
+	out, err = runLocal(append(portEnv, "HANZO_DIR="+refused, "PASS_ENV=WANTED A=hunter2"), "up")
+	if err == nil || !strings.Contains(out, "not one: A") || strings.Contains(out, "hunter2") {
+		t.Fatalf("a bad PASS_ENV name: err=%v out=%s", err, out)
+	}
+	if left, _ := filepath.Glob(filepath.Join(refused, "run", "*.env")); len(left) != 0 {
+		t.Fatalf("environment files stayed on disk: %v", left)
+	}
+	if out, err := runLocal(append(portEnv, "NETWORK=mainnet"), "up"); err == nil || !strings.Contains(out, "devnet or testnet") {
+		t.Fatalf("expected NETWORK=mainnet to be refused, got err=%v out=%s", err, out)
+	}
+
 	writePin("2.0.0")
-	out, err := runLocal(portEnv, "up")
+	out, err = runLocal(portEnv, "up")
 	if err != nil {
 		t.Fatalf("up while running older revision failed: %v\n%s", err, out)
 	}
 	if !strings.Contains(out, "different revision") || !strings.Contains(out, "not restarting") {
 		t.Fatalf("expected revision mismatch warning without restart, got:\n%s", out)
 	}
+	// A recorded number reused by another job is neither believed nor signalled,
+	// even one that leads a group and runs from the data folder.
+	other := filepath.Join(tmp, "other")
+	mustWrite(t, filepath.Join(other, "data", "keep"), "x")
+	sleeper := exec.Command("sleep", "60")
+	sleeper.Dir = filepath.Join(other, "data")
+	sleeper.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := sleeper.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sleeper.Process.Kill(); _, _ = sleeper.Process.Wait() })
+	mustWrite(t, filepath.Join(other, "run", "cloud.pid"), fmt.Sprintf("%d\n", sleeper.Process.Pid))
+	mustWrite(t, filepath.Join(other, "run", "cloud.start"), "another time\n")
+	if out, err := runLocal([]string{"HANZO_DIR=" + other}, "down"); err == nil || !strings.Contains(out, "left alone") {
+		t.Fatalf("down with a stale pid: err=%v out=%s", err, out)
+	}
+	if got := readStr(t, filepath.Join(other, "run", "cloud.pid")); got != fmt.Sprint(sleeper.Process.Pid) {
+		t.Fatalf("down dropped the record of a process it did not stop: %q", got)
+	}
+	if err := sleeper.Process.Signal(syscall.Signal(0)); err != nil {
+		t.Fatalf("down signalled a process it did not start: %v", err)
+	}
+
+	// A stack on another network, or one from before networks were recorded, stops up.
+	netFile := filepath.Join(state, "run", "cloud.net")
+	if err := os.Remove(netFile); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runLocal(portEnv, "up"); err == nil || !strings.Contains(out, "make down") {
+		t.Fatalf("expected an unrecorded network to stop up, got err=%v out=%s", err, out)
+	}
+
 	pidAfter := readStr(t, filepath.Join(state, "run", "cloud.pid"))
 	if pidAfter != pidBefore {
 		t.Fatalf("cloud PID changed from %s to %s (must not silently restart)", pidBefore, pidAfter)
 	}
+
+	// Only up removes an environment file, and only its own.
+	mustWrite(t, netFile, "devnet\n")
+	stray := filepath.Join(state, "run", "cloud.999999.env")
+	mustWrite(t, stray, "x")
+	for _, verb := range []string{"status", "up"} {
+		if out, err := runLocal(portEnv, verb); err != nil {
+			t.Fatalf("%s: %v\n%s", verb, err, out)
+		}
+		readStr(t, stray)
+	}
+
+	// Another spelling of the state folder still finds and stops the same cloud.
+	other = filepath.Dir(state) + "/./" + filepath.Base(state) + "/"
+	if out, err := runLocal(append(portEnv, "HANZO_DIR="+other), "down"); err != nil || !strings.Contains(out, "[stop] cloud") {
+		t.Fatalf("down by another spelling: err=%v out=%s", err, out)
+	}
+	// The stop was waited for, past ten seconds, so the store was written.
+	if got := readStr(t, filepath.Join(state, "data", "sealed")); got != "yes" {
+		t.Fatalf("down did not let the stack close its store: %q", got)
+	}
+
+	// The next start keeps the earlier run's log.
+	mustWrite(t, filepath.Join(state, "run", "cloud.log"), "earlier run\n")
+	if out, err := runLocal(portEnv, "up"); err != nil {
+		t.Fatalf("up again: %v\n%s", err, out)
+	}
+	if got := readStr(t, filepath.Join(state, "run", "cloud.log.1")); got != "earlier run" {
+		t.Fatalf("earlier log = %q", got)
+	}
+	if out, err := runLocal(portEnv, "down"); err != nil {
+		t.Fatalf("down: %v\n%s", err, out)
+	}
+
+	// A host killed outright leaves its app processes: up refuses and suggests no
+	// other port, clean refuses, and down stops them.
+	// The lock holds only for a live local.sh of this checkout, started when it says.
+	held := filepath.Join(state, "data", ".lock")
+	launcher := exec.Command("bash", "-c", "sleep 60; true", localSh)
+	if err := launcher.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = launcher.Process.Kill(); _, _ = launcher.Process.Wait() })
+	mustWrite(t, held, fmt.Sprintf("%d %s", launcher.Process.Pid, startedOf(t, launcher.Process.Pid)))
+	if out, err := runLocal(portEnv, "up"); err == nil || !strings.Contains(out, "holds") {
+		t.Fatalf("up on a held data folder: err=%v out=%s", err, out)
+	}
+	// This test's own pid is alive but is no local.sh: the lock is stale.
+	mustWrite(t, held, fmt.Sprintf("%d %s", os.Getpid(), startedOf(t, os.Getpid())))
+	if out, err := runLocal(portEnv, "up"); err != nil {
+		t.Fatalf("up over a stale lock: %v\n%s", err, out)
+	}
+	host, err := strconv.Atoi(readStr(t, filepath.Join(state, "run", "cloud.pid")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := strconv.Atoi(readStr(t, filepath.Join(state, "data", "app.pid")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(app, syscall.SIGKILL) })
+	if group, err := syscall.Getpgid(app); err != nil || group != host {
+		t.Fatalf("app process group = %d (%v), want the host's own %d", group, err, host)
+	}
+	if err := syscall.Kill(host, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	out, err = runLocal(portEnv, "up")
+	if err == nil || !strings.Contains(out, "partly alive: run `make down`") || strings.Contains(out, "PORT=") {
+		t.Fatalf("up over a partly alive run: err=%v out=%s", err, out)
+	}
+	if out, err := runLocal(portEnv, "clean"); err == nil {
+		t.Fatalf("clean ran over a partly alive run:\n%s", out)
+	}
+	// Another time zone and locale read the same start time.
+	out, err = runLocal(append(portEnv, "TZ=Asia/Tokyo", "LANG=de_DE.UTF-8"), "down")
+	if err != nil || !strings.Contains(out, "stopping 1 processes") {
+		t.Fatalf("down after a killed host: err=%v out=%s", err, out)
+	}
+	if syscall.Kill(app, 0) == nil {
+		t.Fatalf("app process %d is still alive after down", app)
+	}
+
+	// With the environment file gone before it is read, nothing is started.
+	shim := filepath.Join(tmp, "shim")
+	ran := filepath.Join(tmp, "ran")
+	mustWrite(t, filepath.Join(shim, "env"), "#!/bin/sh\n: >'"+ran+"'\nfor a in \"$@\"; do case \"$a\" in *.env) rm -f \"$a\";; esac; done\nexec /usr/bin/env \"$@\"\n")
+	if err := os.Chmod(filepath.Join(shim, "env"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err = runLocal(append(portEnv, "PATH="+shim+":"+os.Getenv("PATH")), "up")
+	if err == nil || !strings.Contains(out, "not started") {
+		t.Fatalf("up without its environment file: err=%v out=%s", err, out)
+	}
+	readStr(t, ran)
+	if _, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/readyz", port)); err == nil {
+		t.Fatal("a cloud process is running without its environment")
+	}
+}
+
+// startedOf reads a process's start time the way local.sh records it.
+func startedOf(t *testing.T, pid int) string {
+	t.Helper()
+	if b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid)); err == nil {
+		fields := strings.Fields(string(b[strings.LastIndex(string(b), ")")+1:]))
+		return fields[19]
+	}
+	ps := exec.Command("ps", "-o", "lstart=", "-p", fmt.Sprint(pid))
+	ps.Env = append(os.Environ(), "LC_ALL=C", "TZ=UTC0")
+	out, err := ps.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(strings.Fields(string(out)), " ")
 }
 
 func mustWrite(t *testing.T, path, content string) {

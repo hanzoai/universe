@@ -73,7 +73,7 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
     expect(dev.json?.status).toBe("ok");
   });
 
-  it("publishes OIDC discovery, JWKS, and auth methods on api.hanzo.ai and hanzo.id", async () => {
+  it("publishes OIDC discovery, JWKS, and auth methods on api.hanzo.ai and hanzo.ai", async () => {
     const apiDisco = await httpRequest<Record<string, unknown>>(
       `${PUBLIC_API_URL}/v1/iam/.well-known/openid-configuration`,
     );
@@ -112,7 +112,7 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
     expect(idJwks.json!.keys!.length).toBeGreaterThan(0);
   });
 
-  it("serves public KMS health/config and public web apps (hanzo.ai, hanzo.id, kms.hanzo.ai, hanzo.app)", async () => {
+  it("serves public KMS health/config and public web apps (hanzo.ai, hanzo.ai/login, kms.hanzo.ai, hanzo.app)", async () => {
     const kmsConfig = await httpRequest<{ apiBase?: string; brand?: string; issuer?: string }>(
       `${PUBLIC_API_URL}/v1/kms/config`,
     );
@@ -141,8 +141,8 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
     expect(kmsUi.status).toBe(200);
     expect(kmsUi.text.toLowerCase()).toContain("<!doctype html>");
 
-    const idRoot = await httpRequest(`${PUBLIC_ID_URL}/`);
-    expect([200, 301, 302, 307, 308]).toContain(idRoot.status);
+    const signIn = await httpRequest(`${PUBLIC_ID_URL}/login`);
+    expect([200, 301, 302, 307, 308]).toContain(signIn.status);
   });
 
   it("exposes canonical AI descriptor (/v1/ai) and models (/v1/ai/models)", async () => {
