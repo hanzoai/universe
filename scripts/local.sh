@@ -329,13 +329,15 @@ tree_of() {
     END { for (p in parent) for (q = p; q in parent && q > 1; q = parent[q]) if (q == root) { print p; break } }'
 }
 
-# Those recorded for <name> that still live: same number, same start time.
-recorded() {
+# Of "pid start" lines, those that still live: same number, same start time. A
+# line with no start time names nothing.
+living() {
   local pid since
   while read -r pid since; do
-    [[ "$(started_of "$pid" 2>/dev/null)" != "$since" ]] || echo "$pid"
-  done 2>/dev/null <"$RUN/$1.children" || true
+    [[ -z "$since" || "$(started_of "$pid" 2>/dev/null)" != "$since" ]] || echo "$pid"
+  done
 }
+recorded() { living 2>/dev/null <"$RUN/$1.children" || true; }
 
 # Everything of <name> that is still running: its group, what a live host started,
 # and what was recorded, whatever folder it runs from.
@@ -345,9 +347,13 @@ running() {
   echo "$pids" | awk 'NF && !seen[$0]++'
 }
 
+# A process that exits while it is being read is left out.
 record() {
-  local pid
-  for pid in $(running "$1"); do echo "$pid $(started_of "$pid")"; done >"$RUN/$1.children.new"
+  local pid since
+  for pid in $(running "$1"); do
+    since="$(started_of "$pid")" || continue
+    if [[ -n "$since" ]] && kill -0 "$pid" 2>/dev/null; then echo "$pid $since"; fi
+  done >"$RUN/$1.children.new"
   mv -f "$RUN/$1.children.new" "$RUN/$1.children"
 }
 
@@ -697,10 +703,8 @@ refuses_partly_alive() {
 
 # None of the processes seen before the kill is alive, wherever it ran.
 no_survivors() {
-  local pid since
-  while read -r pid since; do
-    [[ -z "$pid" || "$(started_of "$pid" 2>/dev/null)" != "$since" ]] || { echo "still alive: $pid"; return 1; }
-  done <<<"$LEFT"
+  local left; left="$(living <<<"$LEFT")"
+  [[ -z "$left" ]] || { echo "still alive: $left"; return 1; }
 }
 
 ports_closed() {

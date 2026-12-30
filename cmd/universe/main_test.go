@@ -927,6 +927,32 @@ exec '`+goBin+`' "$@"`)
 		t.Fatalf("e2e_down after a clean run: %v\n%s", err, out)
 	}
 
+	// A process that exits while it is being recorded is not saved, and a record
+	// with no start time holds nothing up.
+	children := filepath.Join(state, "run", "cloud.children")
+	mustWrite(t, children, "999998 \n")
+	ps, err := exec.LookPath("ps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(tmp, "gone", "ps"), "#!/bin/sh\n'"+ps+"' \"$@\"\n[ \"$2\" != pid=,ppid= ] || echo \"999999 $(cat '"+filepath.Join(state, "run", "cloud.pid")+"')\"\n")
+	if err := os.Chmod(filepath.Join(tmp, "gone", "ps"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	gone := append(portEnv, "PATH="+filepath.Join(tmp, "gone")+":"+os.Getenv("PATH"))
+	if out, err := runLocal(gone, "up"); err != nil {
+		t.Fatalf("up over a record with no start time: %v\n%s", err, out)
+	}
+	if got := readStr(t, children); got == "" || strings.Contains(got, "99999") {
+		t.Fatalf("recorded %q", got)
+	}
+	mustWrite(t, children, readStr(t, children)+"\n999999 \n")
+	for _, verb := range []string{"down", "up", "down", "clean"} {
+		if out, err := runLocal(portEnv, verb); err != nil {
+			t.Fatalf("%s with an exited process on record: %v\n%s", verb, err, out)
+		}
+	}
+
 	// With the environment file gone before it is read, nothing is started.
 	shim := filepath.Join(tmp, "shim")
 	ran := filepath.Join(tmp, "ran")
