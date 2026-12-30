@@ -30,6 +30,16 @@ What the local copy contacts: at start the pinned cloud fetches cloud providers'
 
 This repository deploys nothing. Hanzo's own production is declared elsewhere, in a private repository; `make devnet`, `make testnet` and `make mainnet` only read: what [`networks.yaml`](./networks.yaml) declares and whether its endpoints answer (mainnet asks for `CONFIRM=mainnet` and an admin sign-in for more than the ids).
 
+## Platforms
+
+| Platform | Where it is proven |
+|---|---|
+| macOS arm64 | booted on a clean machine, 30 Dec 2026, at `f9ec6d2` |
+| Linux amd64, arm64 | by CI (`.hanzo/workflows/ci.yml`): lint, tests and coverage. No run has passed yet. CI does not boot the stack: it cannot read the private modules |
+| Windows | the local stack is not supported |
+
+`make e2e` boots its own copy (state in `.e2e`), signs up and in, probes every app, kills the host, recovers, stops and removes its data. `make cover` holds Go coverage to [`coverage.floor`](./coverage.floor).
+
 ## Local Footprint
 
 Measured on Apple Silicon (2 build jobs):
