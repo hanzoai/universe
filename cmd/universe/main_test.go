@@ -967,3 +967,610 @@ func freePortBlock(t *testing.T) int {
 	t.Fatal("no free 7-port block found")
 	return 0
 }
+
+func validRepoFixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	mustWrite(t, filepath.Join(dir, "releases.yaml"), `releases:
+  hanzod:
+    repo: ghcr.io/hanzoai/node
+    tag: "v0.2.5"
+    digest: sha256:e5d1ee0c01e21b7dadfb18333490c949fcf0b5e0e198ba5bbb32dd1dfa3d6368
+    source: github.com/hanzoai/node
+  luxd:
+    repo: ghcr.io/luxfi/node
+    tag: "1.37.9"
+    digest: sha256:66d420cf74de5a2bc54741ea3f26280c25505794dde08c18d87203312aaa6adb
+    source: github.com/luxfi/node
+  zood:
+    repo: ghcr.io/zooai/node
+    tag: "v0.1.6"
+    digest: sha256:d54fd44a998c7e9ba4cd17be68ebbb4c4abdbe93ff66626f249a36980c7c6766
+    source: github.com/zooai/node
+`)
+	mustWrite(t, filepath.Join(dir, "services.yaml"), `services:
+  hanzod:
+    release: hanzod
+    kind: StatefulSet
+    binary: /usr/local/bin/hanzod
+    ports: [{ name: http, port: 3690 }]
+    healthz: /healthz
+  luxd:
+    release: luxd
+    kind: StatefulSet
+    binary: /usr/local/bin/luxd
+    ports: [{ name: http, port: 9630 }]
+    healthz: /v1/health
+  zood:
+    release: zood
+    kind: StatefulSet
+    binary: /usr/local/bin/zood
+    ports: [{ name: http, port: 9630 }]
+    healthz: /v1/health
+`)
+	mustWrite(t, filepath.Join(dir, "networks.yaml"), `networks:
+  lux:
+    mainnet: { networkId: 1, chainId: 96369, client: luxd, rpcUrl: https://api.lux.network/v1/bc/C/rpc }
+    testnet: { networkId: 2, chainId: 96368, client: luxd, rpcUrl: https://api.lux.network/testnet/v1/bc/C/rpc }
+    devnet:  { networkId: 3, chainId: 96367, client: luxd, rpcUrl: https://api.lux-dev.network/v1/bc/C/rpc }
+  hanzo:
+    mainnet: { networkId: 1, chainId: 36963, client: hanzod, rpcUrl: https://api.hanzo.network/v1/bc/C/rpc }
+    testnet: { networkId: 2, chainId: 36962, client: hanzod, rpcUrl: https://api.hanzo-test.network/v1/bc/C/rpc }
+    devnet:  { networkId: 3, chainId: 36964, client: hanzod, rpcUrl: https://api.hanzo-dev.network/v1/bc/C/rpc }
+  zoo:
+    mainnet: { networkId: 1, chainId: 200200, client: zood, rpcUrl: https://api.zoo.network/v1/bc/C/rpc }
+    testnet: { networkId: 2, chainId: 200201, client: zood, rpcUrl: https://api.zoo-test.network/v1/bc/C/rpc }
+    devnet:  { networkId: 3, chainId: 200202, client: zood, rpcUrl: https://api.zoo-dev.network/v1/bc/C/rpc }
+`)
+	mustWrite(t, filepath.Join(dir, "profiles", "base.yaml"), `profile: base
+namespace: hanzo
+services:
+  hanzod: { replicas: 1 }
+  luxd: { replicas: 1 }
+  zood: { replicas: 1 }
+`)
+	return dir
+}
+
+func TestRunPinAndLoadErrors(t *testing.T) {
+	root := repoRoot(t)
+	rel, err := runPin(root, "cloud")
+	if err != nil {
+		t.Fatalf("runPin cloud: %v", err)
+	}
+	if rel.Tag == "" {
+		t.Fatal("expected non-empty cloud tag")
+	}
+
+	if _, err := runPin(root, "nonexistent-release"); err == nil || !strings.Contains(err.Error(), "unknown release") {
+		t.Fatalf("expected unknown release error, got: %v", err)
+	}
+
+	dir := t.TempDir()
+	if _, err := runPin(dir, "cloud"); err == nil || !strings.Contains(err.Error(), "releases.yaml") {
+		t.Fatalf("expected missing releases.yaml error, got: %v", err)
+	}
+
+	mustWrite(t, filepath.Join(dir, "releases.yaml"), `releases:
+  src:
+    sourceOnly: true
+    source: github.com/hanzoai/src
+`)
+	if _, err := runPin(dir, "src"); err == nil || !strings.Contains(err.Error(), "has no tag") {
+		t.Fatalf("expected has no tag error, got: %v", err)
+	}
+
+	mustWrite(t, filepath.Join(dir, "releases.yaml"), ":\n  - [unclosed")
+	if _, err := runPin(dir, "src"); err == nil || !strings.Contains(err.Error(), "parse") {
+		t.Fatalf("expected parse error, got: %v", err)
+	}
+
+	// loadUniverse error progression across each YAML file.
+	for _, failFile := range []string{"releases.yaml", "services.yaml", "networks.yaml", "profiles/bad.yaml"} {
+		badDir := validRepoFixture(t)
+		target := filepath.Join(badDir, failFile)
+		if failFile == "profiles/bad.yaml" {
+			mustWrite(t, target, ":\n  [bad")
+		} else {
+			_ = os.Remove(target)
+		}
+		if _, err := loadUniverse(badDir); err == nil {
+			t.Fatalf("expected loadUniverse error when %s is invalid/missing", failFile)
+		}
+	}
+}
+
+func TestRunCheckComprehensiveBranches(t *testing.T) {
+	t.Run("missing universe fails", func(t *testing.T) {
+		if err := runCheck(t.TempDir()); err == nil {
+			t.Fatal("expected runCheck error on empty dir")
+		}
+	})
+
+	t.Run("empty releases and release field validation", func(t *testing.T) {
+		dir := validRepoFixture(t)
+		mustWrite(t, filepath.Join(dir, "releases.yaml"), "releases: {}\n")
+		err := runCheck(dir)
+		if err == nil || !strings.Contains(err.Error(), "empty releases map") {
+			t.Fatalf("expected empty releases map error, got: %v", err)
+		}
+
+		dir2 := validRepoFixture(t)
+		mustWrite(t, filepath.Join(dir2, "releases.yaml"), `releases:
+  hanzod:
+    repo: ""
+    tag: "latest"
+    digest: bad
+    source: ""
+  luxd:
+    sourceOnly: true
+    repo: ghcr.io/luxfi/node
+    digest: sha256:66d420cf74de5a2bc54741ea3f26280c25505794dde08c18d87203312aaa6adb
+    source: github.com/luxfi/node
+  zood:
+    sourceOnly: true
+    source: github.com/zooai/node
+`)
+		err = runCheck(dir2)
+		if err == nil {
+			t.Fatal("expected multiple release validation errors")
+		}
+		for _, want := range []string{"missing source", "missing repo", "invalid tag", "must match sha256", "sourceOnly forbids repo/digest"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("expected %q in error:\n%v", want, err)
+			}
+		}
+	})
+
+	t.Run("valid sourceOnly release passes", func(t *testing.T) {
+		dir := validRepoFixture(t)
+		mustWrite(t, filepath.Join(dir, "releases.yaml"), `releases:
+  hanzod:
+    repo: ghcr.io/hanzoai/node
+    tag: "v0.2.5"
+    digest: sha256:e5d1ee0c01e21b7dadfb18333490c949fcf0b5e0e198ba5bbb32dd1dfa3d6368
+    source: github.com/hanzoai/node
+  luxd:
+    repo: ghcr.io/luxfi/node
+    tag: "1.37.9"
+    digest: sha256:66d420cf74de5a2bc54741ea3f26280c25505794dde08c18d87203312aaa6adb
+    source: github.com/luxfi/node
+  zood:
+    repo: ghcr.io/zooai/node
+    tag: "v0.1.6"
+    digest: sha256:d54fd44a998c7e9ba4cd17be68ebbb4c4abdbe93ff66626f249a36980c7c6766
+    source: github.com/zooai/node
+  helper:
+    sourceOnly: true
+    source: github.com/hanzoai/helper
+`)
+		mustWrite(t, filepath.Join(dir, "services.yaml"), `services:
+  hanzod:
+    release: hanzod
+    kind: StatefulSet
+    binary: /usr/local/bin/hanzod
+    ports: [{ name: http, port: 3690 }]
+    healthz: /healthz
+  luxd:
+    release: luxd
+    kind: StatefulSet
+    binary: /usr/local/bin/luxd
+    ports: [{ name: http, port: 9630 }]
+    healthz: /v1/health
+  zood:
+    release: zood
+    kind: StatefulSet
+    binary: /usr/local/bin/zood
+    ports: [{ name: http, port: 9630 }]
+    healthz: /v1/health
+  helper:
+    release: helper
+    kind: Deployment
+    binary: /usr/local/bin/helper
+    ports: [{ name: http, port: 8080, protocol: TCP }]
+    zapPort: 9653
+    healthz: tcp:zap
+`)
+		mustWrite(t, filepath.Join(dir, "profiles", "base.yaml"), `profile: base
+namespace: hanzo
+services:
+  hanzod: { replicas: 1 }
+  luxd: { replicas: 1 }
+  zood: { replicas: 1 }
+  helper: { replicas: 1 }
+`)
+		if err := runCheck(dir); err != nil {
+			t.Fatalf("expected sourceOnly service fixture to pass, got: %v", err)
+		}
+	})
+
+	t.Run("service validation branches", func(t *testing.T) {
+		dir := validRepoFixture(t)
+		mustWrite(t, filepath.Join(dir, "services.yaml"), `services:
+  hanzod:
+    release: missing-rel
+    kind: CronJob
+    binary: ""
+    ports: []
+    healthz: ""
+  luxd:
+    release: luxd
+    kind: StatefulSet
+    binary: /usr/local/bin/luxd
+    ports: [{ name: "", port: 0 }]
+    healthz: /v1/health
+  zood:
+    release: zood
+    kind: StatefulSet
+    binary: /usr/local/bin/zood
+    ports: [{ name: http, port: 9630 }]
+    healthz: /v1/health
+`)
+		err := runCheck(dir)
+		if err == nil {
+			t.Fatal("expected service validation errors")
+		}
+		for _, want := range []string{"unknown release", "invalid kind", "missing binary", "must declare at least one port", "missing healthz", "invalid port"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("expected %q in error:\n%v", want, err)
+			}
+		}
+	})
+
+	t.Run("network matrix errors", func(t *testing.T) {
+		dir := validRepoFixture(t)
+		mustWrite(t, filepath.Join(dir, "networks.yaml"), `networks:
+  lux:
+    mainnet: { networkId: 99, chainId: 0, client: nope, rpcUrl: http://bad }
+    testnet: { networkId: 2, chainId: 96368, client: luxd, rpcUrl: https://api.lux.network/testnet/v1/bc/C/rpc }
+  hanzo:
+    mainnet: { networkId: 1, chainId: 36963, client: hanzod, rpcUrl: https://api.hanzo.network/v1/bc/C/rpc }
+    testnet: { networkId: 2, chainId: 36962, client: hanzod, rpcUrl: https://api.hanzo-test.network/v1/bc/C/rpc }
+    devnet:  { networkId: 3, chainId: 36964, client: hanzod, rpcUrl: https://api.hanzo-dev.network/v1/bc/C/rpc }
+`)
+		err := runCheck(dir)
+		if err == nil {
+			t.Fatal("expected network errors")
+		}
+		for _, want := range []string{
+			"expected 3 families",
+			"missing family \"zoo\"",
+			"expected 3 environments",
+			"missing environment \"devnet\"",
+			"networkId=99 want 1",
+			"invalid chainId 0",
+			"unknown client release \"nope\"",
+			"missing in services.yaml",
+			"invalid rpcUrl",
+		} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("expected %q in error:\n%v", want, err)
+			}
+		}
+	})
+
+	t.Run("profile validation and orphaned service", func(t *testing.T) {
+		dir := validRepoFixture(t)
+		_ = os.Remove(filepath.Join(dir, "profiles", "base.yaml"))
+		err := runCheck(dir)
+		if err == nil || !strings.Contains(err.Error(), "no profile files found") {
+			t.Fatalf("expected no profile files found, got: %v", err)
+		}
+
+		dir2 := validRepoFixture(t)
+		mustWrite(t, filepath.Join(dir2, "profiles", "base.yaml"), `profile: wrong-name
+namespace: ""
+services: {}
+`)
+		err = runCheck(dir2)
+		if err == nil {
+			t.Fatal("expected profile validation errors")
+		}
+		for _, want := range []string{"must match filename", "missing namespace", "empty services map", "orphaned service"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("expected %q in error:\n%v", want, err)
+			}
+		}
+
+		dir3 := validRepoFixture(t)
+		mustWrite(t, filepath.Join(dir3, "profiles", "base.yaml"), `profile: base
+namespace: hanzo
+capabilities:
+  tag: allowed-in-capabilities
+services:
+  hanzod:
+    replicas: 0
+    env:
+      image: allowed-in-env
+    args:
+      - --flag
+  luxd: {}
+  ghost: { replicas: 1 }
+`)
+		err = runCheck(dir3)
+		if err == nil {
+			t.Fatal("expected replicas & unknown service errors")
+		}
+		for _, want := range []string{"replicas must be >= 1", "missing replicas", "unknown service \"ghost\"", "services.zood: orphaned service"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("expected %q in error:\n%v", want, err)
+			}
+		}
+		if strings.Contains(err.Error(), "forbidden key") {
+			t.Fatalf("capabilities/env keys must not trigger forbidden key, got: %v", err)
+		}
+	})
+
+	t.Run("repo hygiene forbidden literal and secret pattern", func(t *testing.T) {
+		dir := validRepoFixture(t)
+		mustWrite(t, filepath.Join(dir, "README.md"), "Do not use /"+"api"+"/v1 or play"+"wright here.\n")
+		mustWrite(t, filepath.Join(dir, "e2e", "tests", "bad.ts"), "const k = \""+"sk-"+"ABCDEFGHIJKLMNOPQRSTUVWX\";\n")
+		err := runCheck(dir)
+		if err == nil {
+			t.Fatal("expected hygiene errors")
+		}
+		for _, want := range []string{"forbidden token \"/api/\"", "forbidden token \"playwright\"", "matches secret token pattern"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Fatalf("expected %q in error:\n%v", want, err)
+			}
+		}
+	})
+}
+
+func TestRunRenderBranchesAndProbes(t *testing.T) {
+	dir := validRepoFixture(t)
+	mustWrite(t, filepath.Join(dir, "releases.yaml"), `releases:
+  hanzod:
+    repo: ghcr.io/hanzoai/node
+    tag: "v0.2.5"
+    digest: sha256:e5d1ee0c01e21b7dadfb18333490c949fcf0b5e0e198ba5bbb32dd1dfa3d6368
+    source: github.com/hanzoai/node
+  srcapp:
+    sourceOnly: true
+    source: github.com/hanzoai/srcapp
+`)
+	mustWrite(t, filepath.Join(dir, "services.yaml"), `services:
+  hanzod:
+    release: hanzod
+    kind: StatefulSet
+    binary: /usr/local/bin/hanzod
+    ports:
+      - { name: http, port: 3690, protocol: TCP }
+      - { name: monitor, port: 8222 }
+    zapPort: 9653
+    healthz: monitor:/healthz
+  srcapp:
+    release: srcapp
+    kind: Deployment
+    binary: /usr/local/bin/srcapp
+    ports:
+      - { name: sql, port: 5432 }
+    zapPort: 9651
+    healthz: tcp:zap
+  brokenrel:
+    release: nope
+    kind: Deployment
+    binary: /bin/x
+    ports: [{ name: http, port: 80 }]
+    healthz: /healthz
+`)
+	mustWrite(t, filepath.Join(dir, "profiles", "k8s.yaml"), `profile: k8s
+namespace: custom-ns
+renderTarget: kubernetes
+capabilities:
+  gpu: true
+services:
+  hanzod: { replicas: 1 }
+  srcapp: { replicas: 2 }
+`)
+	mustWrite(t, filepath.Join(dir, "profiles", "badsvc.yaml"), `profile: badsvc
+namespace: hanzo
+services:
+  doesnotexist: { replicas: 1 }
+`)
+	mustWrite(t, filepath.Join(dir, "profiles", "badrel.yaml"), `profile: badrel
+namespace: hanzo
+services:
+  brokenrel: { replicas: 1 }
+`)
+
+	out, err := runRender(dir, []string{"k8s", " "})
+	if err != nil {
+		t.Fatalf("runRender k8s: %v", err)
+	}
+	for _, want := range []string{
+		"renderTarget: kubernetes",
+		"namespace: custom-ns",
+		"sourceOnly: true",
+		"protocol: TCP",
+		"port: monitor",
+		"tcpSocket: true",
+		"port: zap",
+		"port: 9653",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in rendered output:\n%s", want, out)
+		}
+	}
+
+	if _, err := runRender(t.TempDir(), []string{"k8s"}); err == nil {
+		t.Fatal("expected loadUniverse error on empty dir")
+	}
+	if _, err := runRender(dir, []string{"", "  "}); err == nil || !strings.Contains(err.Error(), "no profiles specified") {
+		t.Fatalf("expected no profiles specified error, got: %v", err)
+	}
+	if _, err := runRender(dir, []string{"missing"}); err == nil || !strings.Contains(err.Error(), "unknown profile") {
+		t.Fatalf("expected unknown profile error, got: %v", err)
+	}
+	if _, err := runRender(dir, []string{"badsvc"}); err == nil || !strings.Contains(err.Error(), "references unknown service") {
+		t.Fatalf("expected unknown service error, got: %v", err)
+	}
+	if _, err := runRender(dir, []string{"badrel"}); err == nil || !strings.Contains(err.Error(), "references unknown release") {
+		t.Fatalf("expected unknown release error, got: %v", err)
+	}
+}
+
+func TestRunAppsAllVerdicts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/iam":
+			w.Header().Set("content-type", "application/json")
+			_, _ = io.WriteString(w, `{"operations":[{"method":"POST","href":"/v1/iam/login"},{"method":"GET","href":"/v1/iam/items/{id}"},{"method":"GET","href":"/v1/iam/health"}]}`)
+		case "/v1/iam/health":
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, `{"status":"ok"}`)
+		case "/v1/hanzo/billing":
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"error":"auth required"}`)
+		case "/v1/refused":
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(w, "service unavailable temporarily")
+		case "/v1/noroute":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, "404 no such route")
+		case "/v1/boom":
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, strings.Repeat("fatal upstream error ", 10))
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	}))
+	defer srv.Close()
+
+	manifest := filepath.Join(t.TempDir(), "apps.go")
+	mustWrite(t, manifest, `package manifest
+var Apps = []App{
+	// non-matching comment
+	{Name: "ignored_empty", Prefixes: []string{}},
+	{Name: "iam", Prefixes: []string{"/legacy", "/v1/iam"}},
+	{Name: "billing", Prefixes: []string{"/v1/:org/billing"}},
+	{Name: "refused", Prefixes: []string{"/v1/refused"}},
+	{Name: "absent_one", Prefixes: []string{"/v1/absent1"}},
+	{Name: "absent_two", Prefixes: []string{"/v1/absent2"}},
+	{Name: "noroute", Prefixes: []string{"/v1/noroute"}},
+	{Name: "boom", Prefixes: []string{"/v1/boom"}},
+}
+`)
+
+	// Passing subset (without noroute/boom) returns nil.
+	passManifest := filepath.Join(t.TempDir(), "pass_apps.go")
+	mustWrite(t, passManifest, `package manifest
+var Apps = []App{
+	{Name: "iam", Prefixes: []string{"/legacy", "/v1/iam"}},
+	{Name: "billing", Prefixes: []string{"/v1/:org/billing"}},
+	{Name: "refused", Prefixes: []string{"/v1/refused"}},
+	{Name: "absent_one", Prefixes: []string{"/v1/absent1"}},
+	{Name: "absent_two", Prefixes: []string{"/v1/absent2"}},
+}
+`)
+	if err := runApps(srv.URL, passManifest, []string{"absent_one absent_two"}); err != nil {
+		t.Fatalf("expected passing runApps, got: %v", err)
+	}
+
+	// Failing manifest catches 404 "no such route" and 500.
+	err := runApps(srv.URL, manifest, []string{"absent_one absent_two"})
+	if err == nil || !strings.Contains(err.Error(), "2 app checks failed") {
+		t.Fatalf("expected 2 app checks failed, got: %v", err)
+	}
+
+	// Closed server tests network error path (code == 0 -> FAIL).
+	srv.Close()
+	if err := runApps(srv.URL, passManifest, nil); err == nil || !strings.Contains(err.Error(), "app checks failed") {
+		t.Fatalf("expected network error FAIL, got: %v", err)
+	}
+
+	// Unreadable manifest returns error.
+	if err := runApps(srv.URL, filepath.Join(t.TempDir(), "missing.go"), nil); err == nil {
+		t.Fatal("expected missing manifest error")
+	}
+}
+
+func TestMainDispatchSuccessAndCLIErrorPaths(t *testing.T) {
+	if os.Getenv("UNIVERSE_CLI_HELPER") == "1" {
+		raw := os.Getenv("UNIVERSE_CLI_ARGS")
+		if raw == "" {
+			os.Args = []string{"universe"}
+		} else {
+			os.Args = append([]string{"universe"}, strings.Split(raw, "|")...)
+		}
+		main()
+		return
+	}
+
+	root := repoRoot(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	manifest := filepath.Join(t.TempDir(), "apps.go")
+	mustWrite(t, manifest, `package m
+var Apps = []App{{Name: "okapp", Prefixes: []string{"/v1/ok"}}}
+`)
+
+	origArgs := os.Args
+	origStdout := os.Stdout
+	t.Cleanup(func() {
+		os.Args = origArgs
+		os.Stdout = origStdout
+	})
+
+	runInProcess := func(args ...string) string {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Stdout = w
+		os.Args = append([]string{origArgs[0]}, args...)
+		main()
+		_ = w.Close()
+		out, _ := io.ReadAll(r)
+		_ = r.Close()
+		os.Stdout = origStdout
+		os.Args = origArgs
+		return string(out)
+	}
+
+	if out := runInProcess("check", "--root", root); !strings.Contains(out, "universe check ok") {
+		t.Fatalf("main check output = %q", out)
+	}
+	if out := runInProcess("render", "--root", root, "--profile", "local"); !strings.Contains(out, "profile: local") {
+		t.Fatalf("main render output = %q", out)
+	}
+	if out := runInProcess("pin", "--root", root, "cloud"); strings.TrimSpace(out) == "" {
+		t.Fatal("main pin returned empty output")
+	}
+	if out := runInProcess("apps", srv.URL, manifest); !strings.Contains(out, "ok 1, refuse 0, absent 0, FAIL 0") {
+		t.Fatalf("main apps output = %q", out)
+	}
+
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"no args", nil, "usage: universe"},
+		{"unknown subcommand", []string{"nope"}, "unknown subcommand"},
+		{"check bad root", []string{"check", "--root", filepath.Join(t.TempDir(), "missing")}, "releases.yaml"},
+		{"render missing profile", []string{"render", "--root", root}, "render requires --profile"},
+		{"render bad profile", []string{"render", "--root", root, "--profile", "nope"}, "unknown profile"},
+		{"pin missing arg", []string{"pin", "--root", root}, "usage: universe pin"},
+		{"pin unknown id", []string{"pin", "--root", root, "nope"}, "unknown release"},
+		{"apps missing args", []string{"apps", "http://127.0.0.1:1"}, "usage: universe apps"},
+		{"apps missing file", []string{"apps", srv.URL, filepath.Join(t.TempDir(), "missing.go")}, "no such file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command(os.Args[0], "-test.run=^TestMainDispatchSuccessAndCLIErrorPaths$")
+			cmd.Env = append(os.Environ(),
+				"UNIVERSE_CLI_HELPER=1",
+				"UNIVERSE_CLI_ARGS="+strings.Join(tc.args, "|"),
+			)
+			out, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Fatalf("expected exit error for %v, got success:\n%s", tc.args, out)
+			}
+			if !strings.Contains(string(out), tc.want) {
+				t.Fatalf("expected %q in output:\n%s", tc.want, out)
+			}
+		})
+	}
+}

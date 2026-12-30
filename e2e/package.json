@@ -5,10 +5,12 @@
   "description": "Local sovereign agentic E2E suite for Hanzo Universe (OSS) using Vitest and @hanzo/browser",
   "type": "module",
   "scripts": {
-    "test": "vitest run tests/01* tests/02* tests/03* tests/04* tests/07*",
+    "test": "vitest run tests/01* tests/02* tests/03* tests/04* tests/07* tests/09*",
     "test:restart": "vitest run tests/08-restart-keeps-data.test.ts",
-    "test:live": "vitest run tests/05* tests/06*",
+    "test:live": "vitest run tests/05* tests/06* tests/10*",
     "test:schema": "vitest run tests/07-schema-and-helm.test.ts",
+    "test:ui": "vitest run tests/09*",
+    "test:ui:live": "vitest run tests/10*",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

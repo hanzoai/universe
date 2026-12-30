@@ -22,7 +22,7 @@ A cold start needs about 15 GB of disk for the module and build caches, and 4.5 
 
 Ports of the pinned cloud that listen on all interfaces, with no setting to change it: tasks (`PORT+3`), Kafka (`PORT+5`), AMQP (`PORT+6`) and telemetry (4317, 4318). The Kafka and AMQP apps are not built, so nothing answers behind those two. Keep the machine behind a firewall.
 
-Overrides for `make up`: `NETWORK=testnet`, `APPS="iam audit ai"`, `PORT=9000`, `HANZO_CLOUD_DIR=<dir>`, `CLOUD_BIN=<bin>`, `APP_DIR=<web-dir>`. `up` starts no other daemon.
+Overrides for `make up`: `NETWORK=testnet`, `APPS="iam audit ai"`, `PORT=9000`, `HANZO_CLOUD_DIR=<dir>`, `CLOUD_BIN=<bin>`, `APP_DIR=<web-dir>`, `CONSOLE_OUT_DIR=<dir>`, `CONSOLE_CRM_OUT_DIR=<dir>`, `CONSOLE_URL=<url>`. `up` starts no other daemon. See [`e2e/README.md`](./e2e/README.md) for browser UI (`test:ui`) and live edition (`test:ui:live`) gates.
 
 The stack starts from an empty environment: model keys and other credentials in your shell are not passed on unless you name them, as in `PASS_ENV="OPENAI_API_KEY" make up`.
 

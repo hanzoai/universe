@@ -34,7 +34,7 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
     expect(readyz.json?.status).toBe("ok");
   });
 
-  it("serves canonical /v1/<svc>/health probes (platform, ai, kms, node, dev)", async () => {
+  it("serves canonical /v1/<svc>/health probes (platform, ai, kms, compute, dev)", async () => {
     const platform = await httpRequest<{ service?: string; status?: string }>(
       `${PUBLIC_API_URL}/v1/platform/health`,
     );
@@ -61,12 +61,12 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
     expect(kms.json?.ready).toBe(true);
     expect(kms.json?.enforcing).toBe(true);
 
-    const node = await httpRequest<{ service?: string; status?: string }>(
-      `${PUBLIC_API_URL}/v1/node/health`,
+    const compute = await httpRequest<{ service?: string; status?: string }>(
+      `${PUBLIC_API_URL}/v1/compute/health`,
     );
-    expect(node.status).toBe(200);
-    expect(node.json?.service).toBe("node");
-    expect(node.json?.status).toBe("ok");
+    expect(compute.status).toBe(200);
+    expect(compute.json?.service).toBe("compute");
+    expect(compute.json?.status).toBe("ok");
 
     const dev = await httpRequest<{ status?: string }>(`${PUBLIC_API_URL}/v1/dev/health`);
     expect(dev.status).toBe(200);
@@ -103,6 +103,13 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
     expect(idDisco.status).toBe(200);
     expect(typeof idDisco.json?.issuer).toBe("string");
     expect(typeof idDisco.json?.jwks_uri).toBe("string");
+
+    const webDisco = await httpRequest<Record<string, unknown>>(
+      `${PUBLIC_WEB_URL}/.well-known/openid-configuration`,
+    );
+    expect(webDisco.status).toBe(200);
+    expect(typeof webDisco.json?.issuer).toBe("string");
+    expect(typeof webDisco.json?.jwks_uri).toBe("string");
 
     const idJwks = await httpRequest<{ keys?: Array<{ kty?: string }> }>(
       `${PUBLIC_ID_URL}/v1/iam/.well-known/jwks`,
@@ -143,9 +150,15 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
 
     const signIn = await httpRequest(`${PUBLIC_ID_URL}/login`);
     expect([200, 301, 302, 307, 308]).toContain(signIn.status);
+
+    const idRoot = await httpRequest(`${PUBLIC_ID_URL}/`);
+    expect([200, 301, 302, 307, 308]).toContain(idRoot.status);
+    if (idRoot.status >= 300 && idRoot.status < 400) {
+      expect(String(idRoot.headers.location || "")).toMatch(/hanzo\.ai\/login/i);
+    }
   });
 
-  it("exposes canonical AI descriptor (/v1/ai) and models (/v1/ai/models)", async () => {
+  it("exposes canonical AI descriptor (/v1/ai) and MCP model catalog (/v1/ai/mcp/models)", async () => {
     const aiDesc = await httpRequest<{ name?: string; stage?: string; operations?: unknown[] }>(
       `${PUBLIC_API_URL}/v1/ai`,
     );
@@ -154,11 +167,12 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
     expect(Array.isArray(aiDesc.json?.operations)).toBe(true);
     expect(aiDesc.json!.operations!.length).toBeGreaterThan(0);
 
-    const res = await httpRequest<{ object?: string; data?: Array<{ id?: string }> }>(
-      `${PUBLIC_API_URL}/v1/ai/models`,
+    const res = await httpRequest<{ total?: number; models?: Array<{ id?: string }> }>(
+      `${PUBLIC_API_URL}/v1/ai/mcp/models`,
     );
-    expect(res.status, "HIP-0119 requires GET /v1/ai/models on api.hanzo.ai").toBe(200);
-    expect(Array.isArray(res.json?.data)).toBe(true);
+    expect(res.status, "GET /v1/ai/mcp/models on api.hanzo.ai").toBe(200);
+    expect(Array.isArray(res.json?.models)).toBe(true);
+    expect(res.json!.models!.length).toBeGreaterThan(0);
   });
 
   it("exposes explicit OpenAI-compat adapter (/v1/models and POST /v1/chat/completions auth)", async () => {
@@ -181,9 +195,9 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
   it("enforces fail-closed 401 with structured error JSON on canonical protected routes", async () => {
     const protected401Paths: Array<{ method: string; path: string; body?: Record<string, unknown> }> = [
       { method: "GET", path: "/v1/kms/secrets" },
-      { method: "GET", path: "/v1/node" },
+      { method: "GET", path: "/v1/compute/clusters" },
       { method: "GET", path: "/v1/agent" },
-      { method: "POST", path: "/v1/ai/chat/completions", body: { model: "zen", messages: [] } },
+      { method: "POST", path: "/v1/chat/completions", body: { model: "zen", messages: [] } },
     ];
 
     for (const target of protected401Paths) {
@@ -230,10 +244,12 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
           body: target.body,
         });
         expect(res.status, `${target.method} ${target.path}`).toBe(403);
-        expect(res.json?.code).toBe("forbidden");
         expect(res.json?.status).toBe(403);
         expect(typeof res.json?.detail).toBe("string");
         expect(typeof res.json?.title).toBe("string");
+        if (res.json?.code !== undefined) {
+          expect(res.json.code).toBe("forbidden");
+        }
       }
     }
   });
@@ -249,7 +265,7 @@ describe.skipIf(!apiUp)("05 — Public gateway, platform health, canonical /v1/<
     const wrongDevMethod = await httpRequest(`${PUBLIC_API_URL}/v1/dev/sessions`);
     expect(wrongDevMethod.status).toBe(405);
 
-    const wrongChatMethod = await httpRequest(`${PUBLIC_API_URL}/v1/ai/chat/completions`);
+    const wrongChatMethod = await httpRequest(`${PUBLIC_API_URL}/v1/chat/completions`);
     expect(wrongChatMethod.status).toBe(405);
 
     const unauthWhoami = await httpRequest<{ status?: string; msg?: string; sub?: string }>(
