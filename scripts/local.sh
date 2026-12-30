@@ -389,12 +389,14 @@ take_lock() {
   LOCK="$DATA/.lock"
 }
 
+listening() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
 # --- verbs ------------------------------------------------------------------
 
 start_cloud() {
   local port bin="$CLOUD_BIN" rev line
   for port in $(seq "$PORT" $((PORT + 6))); do
-    ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null ||
+    ! listening "$port" ||
       { echo "[error] port $port is busy; a second stack needs its own HANZO_DIR=<folder> and PORT=<n>" >&2; exit 1; }
   done
   if [[ -z "$bin" ]]; then build; bin="$SRC/bin/cloud" rev="$(cat "$SRC/bin/.built")"
@@ -605,21 +607,89 @@ cmd_apps() {
   echo "memory now: $(tree_mb "$pid"), $(ps -axo ppid= | awk -v r="$pid" '$1 == r' | wc -l | tr -d ' ') app processes"
 }
 
-# The suite makes accounts, so it goes through up; it stops what it started.
-cmd_e2e() {
+# The local suite of `make test`. It makes accounts, so it goes through up, and
+# it stops what it started.
+cmd_suite() {
   SUITE=1
   cmd_up
   cd "$ROOT/e2e"
   if [[ ! -d node_modules ]]; then
     if command -v pnpm >/dev/null; then pnpm install --no-frozen-lockfile; else npm install --no-audit --no-fund; fi
   fi
-  export E2E_CLOUD_URL="$CLOUD_URL" E2E_HANZOD_URL="$HANZOD_URL" E2E_PUBLIC=0 E2E_OWN_STACK="$STARTED"
+  export E2E_CLOUD_URL="$CLOUD_URL" E2E_HANZOD_URL="$HANZOD_URL" E2E_PUBLIC=0 E2E_OWN_STACK="${E2E_OWN_STACK:-$STARTED}"
   if [[ -n "$CONSOLE_OUT_DIR" ]]; then export E2E_CONSOLE_OUT_DIR="$CONSOLE_OUT_DIR"; fi
   if [[ -n "$CONSOLE_CRM_OUT_DIR" ]]; then export E2E_CONSOLE_CRM_OUT_DIR="$CONSOLE_CRM_OUT_DIR"; fi
   if [[ -n "$CONSOLE_URL" ]]; then export E2E_CONSOLE_URL="$CONSOLE_URL"; fi
   npm test --silent
   # Alone, after the others: it stops and starts the stack.
   npm run --silent test:restart
+}
+
+free_block() {
+  local base port
+  for base in $(seq 18200 10 18900); do
+    for port in $(seq "$base" $((base + 6))); do ! listening "$port" || continue 2; done
+    echo "$base"
+    return
+  done
+  echo "[error] no free block of ports" >&2
+  return 1
+}
+
+step() {
+  local label="$1"
+  shift
+  if "$@"; then echo "[e2e] ok   $label"; else echo "[e2e] FAIL $label"; exit 1; fi
+}
+
+stack_ready() { local out; out="$(cmd_status)" && echo "$out" && [[ "$out" == *"[ok]   ready"* ]]; }
+
+# A killed host may leave its apps: up must then refuse and down must stop them.
+host_killed() {
+  local left out
+  kill -9 "$(cat "$RUN/cloud.pid")" || return 1
+  sleep 5
+  left="$(members cloud)"
+  if [[ -z "$left" ]]; then
+    echo "[e2e] SKIP refusing over a killed host: its apps died with it"
+    "$SELF" down
+    return
+  fi
+  if out="$("$SELF" up 2>&1)" || [[ "$out" != *"partly alive"* ]]; then
+    echo "$out"
+    return 1
+  fi
+  "$SELF" down || return 1
+  # shellcheck disable=SC2086 # a list of pids
+  ! kill -0 $left 2>/dev/null
+}
+
+ports_closed() {
+  local port
+  for port in $(seq "$PORT" $((PORT + 6))); do ! listening "$port" || return 1; done
+}
+
+# The run a release is checked with, in a state folder and ports of its own:
+# nothing of yours is touched, and nothing is left running however it ends.
+cmd_e2e() {
+  SELF="$ROOT/scripts/local.sh"
+  [[ "$STATE" == "$ROOT/.e2e" ]] || exec env HANZO_DIR="$ROOT/.e2e" "$SELF" e2e
+  PORT="$(free_block)"
+  export PORT HANZO_DIR NETWORK=devnet APP_DIR="" HANZOD_PORT=1 APP_PORT=1 E2E_OWN_STACK=1
+  CLOUD_URL="http://127.0.0.1:$PORT"
+  trap '"$SELF" down >/dev/null 2>&1 || true' EXIT
+  step "up" "$SELF" up
+  step "status reports ready" stack_ready
+  step "sign up, sign in and the local suite" "$SELF" suite
+  [[ "${RESTART_KEEPS_DATA:-}" == 1 ]] ||
+    echo "[e2e] SKIP accounts survive a restart: hanzoai/sqlite without cgo saves only on close (upstream)"
+  step "every app route answers" "$SELF" apps
+  step "up refuses a killed run and down stops it" host_killed
+  step "up again" "$SELF" up
+  step "down" "$SELF" down
+  step "nothing left listening" ports_closed
+  step "clean the run's data" env CONFIRM=data "$SELF" clean
+  echo "[e2e] passed"
 }
 
 cmd_logs() {
@@ -648,7 +718,7 @@ cmd_clean() {
 }
 
 case "${1:-}" in
-  up | down | status | apps | logs | clean | access | e2e) "cmd_$1" ;;
+  up | down | status | apps | logs | clean | access | suite | e2e) "cmd_$1" ;;
   build) build ;;
   *) echo "usage: make help" >&2; exit 2 ;;
 esac

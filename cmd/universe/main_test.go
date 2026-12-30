@@ -395,6 +395,7 @@ func TestLocalLauncherPinTracking(t *testing.T) {
 		mustWrite(t, filepath.Join(work, "go.mod"), "module example.com/fakecloud\n\ngo 1.25\n\nrequire github.com/luxfi/kms v1.0.0\n\nreplace github.com/luxfi/kms => ./kms\n")
 		mustWrite(t, filepath.Join(work, "kms", "go.mod"), "module github.com/luxfi/kms\n\ngo 1.25\n")
 		mustWrite(t, filepath.Join(work, "plugin", "ping", "main.go"), "package main\n\nfunc main() {}\n")
+		mustWrite(t, filepath.Join(work, "manifest", "apps.go"), "package manifest\n")
 		mustWrite(t, filepath.Join(work, "cmd", "cloud", "main.go"), fmt.Sprintf(`package main
 import (
 	"flag"
@@ -869,6 +870,26 @@ exec '`+goBin+`' "$@"`)
 	}
 	if syscall.Kill(app, 0) == nil {
 		t.Fatalf("app process %d is still alive after down", app)
+	}
+
+	// make e2e runs every step on its own data and ports, and leaves nothing.
+	for _, tool := range []string{"npm", "pnpm"} {
+		mustWrite(t, filepath.Join(tmp, "js", tool), "#!/bin/sh\nexit 0\n")
+		if err := os.Chmod(filepath.Join(tmp, "js", tool), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustWrite(t, filepath.Join(repo, "e2e", "node_modules", ".keep"), "")
+	if err := os.Remove(filepath.Join(repo, ".hanzo")); err != nil {
+		t.Fatal(err)
+	}
+	out, err = runLocal([]string{"PATH=" + filepath.Join(tmp, "js") + ":" + os.Getenv("PATH"), "TIMEOUT=30",
+		"HANZO_DIR=", "NETWORK="}, "e2e")
+	if err != nil || !strings.Contains(out, "[e2e] passed") || strings.Contains(out, "[e2e] FAIL") {
+		t.Fatalf("e2e: err=%v\n%s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(repo, ".e2e", "data")); !os.IsNotExist(err) {
+		t.Fatalf("e2e left its data: %v", err)
 	}
 
 	// With the environment file gone before it is read, nothing is started.

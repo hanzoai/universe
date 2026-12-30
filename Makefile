@@ -10,12 +10,12 @@ JS = $$(command -v pnpm || command -v npm)
 NOTE = echo "Nothing is deployed from here."; \
 	echo "Open: networks.yaml numbers devnet as networkId 3; HIP-0414 has 3 = local, 1337 = dev."
 
-.PHONY: help setup build test lint up down status logs apps render clean devnet testnet mainnet
+.PHONY: help setup build test cover lint e2e up down status logs apps render clean devnet testnet mainnet
 
 ##@ Start here
 help: ## List the targets
 	@awk 'BEGIN { FS = ":.*## " } /^##@ / { printf "\n%s\n", substr($$0, 5) } \
-		/^[a-z-]+:.*## / { printf "  %-9s %s\n", $$1, $$2 }' Makefile
+		/^[a-z0-9-]+:.*## / { printf "  %-9s %s\n", $$1, $$2 }' Makefile
 
 setup: ## Check tools, sign-in and module access; print each fix; change nothing
 	@missing=0; \
@@ -48,7 +48,7 @@ build: ## Compile the universe tool and build the stack at the pinned release
 
 test: ## Go tests, e2e typecheck, local e2e (E2E=0: schema only; LIVE=1: also public)
 	# Settings for your own stack stay out of the launcher test.
-	APPS= APP_DIR= CLOUD_BIN= HANZO_CLOUD_DIR= go test ./...
+	APPS= APP_DIR= CLOUD_BIN= HANZO_CLOUD_DIR= go test -timeout 30m ./...
 	@pm="$(JS)"; \
 	if [[ -z "$$pm" ]]; then echo "[skip] e2e typecheck and schema: no pnpm or npm (make setup)"; exit 0; fi; \
 	set -e; cd e2e; \
@@ -56,11 +56,21 @@ test: ## Go tests, e2e typecheck, local e2e (E2E=0: schema only; LIVE=1: also pu
 	"$$pm" run typecheck; \
 	[[ "$(E2E)" != 0 ]] || "$$pm" run test:schema
 ifneq ($(E2E),0)
-	./scripts/local.sh e2e
+	./scripts/local.sh suite
 endif
 ifeq ($(LIVE),1)
 	cd e2e && "$(JS)" run test:live
 endif
+
+cover: ## Go coverage, failing below the floor in coverage.floor
+	@mkdir -p bin && APPS= APP_DIR= CLOUD_BIN= HANZO_CLOUD_DIR= go test -skip 'LocalLauncher|ModuleAccess' -coverprofile=bin/cover.out ./...
+	@go tool cover -func=bin/cover.out | awk -v m=github.com/hanzoai/universe \
+		'NR == FNR { if ($$1 == m) floor = $$2; next } \
+		/^total:/ { total = $$3 + 0 } \
+		END { printf "%s %.1f%% (floor %.1f%%)\n", m, total, floor; exit !(floor > 0 && total >= floor) }' coverage.floor -
+
+e2e: ## Boot, sign up and in, probe apps, kill, recover, stop and clean (its own data)
+	@./scripts/local.sh e2e
 
 lint: ## Shell syntax, go vet, schema, Helm lint and template
 	bash -n scripts/local.sh
