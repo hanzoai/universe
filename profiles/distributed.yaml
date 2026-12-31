@@ -12,6 +12,8 @@ services:
       enabled: true
       mountPath: /data
       size: 100Gi
+    service:
+      trafficDistribution: PreferSameNode
     pdb:
       enabled: true
       minAvailable: 1
@@ -47,6 +49,8 @@ services:
       - secretRef:
           name: edge-credentials
           optional: true
+    service:
+      trafficDistribution: PreferSameNode
     pdb:
       enabled: true
       minAvailable: 1

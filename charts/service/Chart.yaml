@@ -2,7 +2,7 @@ apiVersion: v2
 name: service
 description: Canonical Hanzo Universe chart rendering Kubernetes and native (systemd + compose) manifests from joined service definitions.
 type: application
-version: 0.3.0
+version: 0.3.1
 appVersion: "1.0.0"
 home: https://github.com/hanzoai/universe
 sources:

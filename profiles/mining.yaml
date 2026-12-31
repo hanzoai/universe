@@ -13,6 +13,8 @@ services:
       enabled: true
       mountPath: /data
       hostPath: /var/lib/hanzod
+    service:
+      trafficDistribution: PreferSameNode
     nodeSelector:
       hanzo.ai/gpu: "true"
     tolerations:

@@ -31,4 +31,7 @@ defaults:
       memory: 2Gi
 
 # Map of serviceName -> service spec. Composable profiles merge into this map.
+# Optional Service fields per service:
+#   service.trafficDistribution: PreferSameNode | PreferSameZone (omitted on clusterIP: None)
+#   serviceAliases: list of alias Services (each inherits service.trafficDistribution unless overridden or headless)
 services: {}

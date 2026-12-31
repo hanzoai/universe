@@ -159,6 +159,8 @@ spec:
             storage: {{ default "10Gi" $svc.persistence.size }}
   {{- end }}
 {{- if ne (($svc.service).enabled) false }}
+{{- $svcClusterIP := default "" ($svc.service).clusterIP }}
+{{- $svcTrafficDist := default "" ($svc.service).trafficDistribution }}
 ---
 apiVersion: v1
 kind: Service
@@ -169,6 +171,12 @@ metadata:
     {{- include "service.labels" $ctx | nindent 4 }}
 spec:
   type: {{ default "ClusterIP" ($svc.service).type }}
+  {{- if $svcClusterIP }}
+  clusterIP: {{ $svcClusterIP }}
+  {{- end }}
+  {{- if and $svcTrafficDist (ne $svcClusterIP "None") }}
+  trafficDistribution: {{ $svcTrafficDist }}
+  {{- end }}
   selector:
     {{- include "service.selectorLabels" $ctx | nindent 4 }}
   ports:
@@ -184,6 +192,53 @@ spec:
       targetPort: zap
       protocol: TCP
     {{- end }}
+{{- range $alias := $svc.serviceAliases }}
+{{- $aliasClusterIP := default "" $alias.clusterIP }}
+{{- $aliasTrafficDist := $svcTrafficDist }}
+{{- if hasKey $alias "trafficDistribution" }}
+{{- $aliasTrafficDist = default "" $alias.trafficDistribution }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $alias.name }}
+  namespace: {{ default (default $.Values.namespace $svc.namespace) $alias.namespace }}
+  labels:
+    {{- include "service.labels" $ctx | nindent 4 }}
+spec:
+  type: {{ default "ClusterIP" $alias.type }}
+  {{- if $aliasClusterIP }}
+  clusterIP: {{ $aliasClusterIP }}
+  {{- end }}
+  {{- if and $aliasTrafficDist (ne $aliasClusterIP "None") }}
+  trafficDistribution: {{ $aliasTrafficDist }}
+  {{- end }}
+  selector:
+    {{- include "service.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    {{- if $alias.ports }}
+    {{- range $alias.ports }}
+    - name: {{ .name }}
+      port: {{ default (default .containerPort .servicePort) .port }}
+      targetPort: {{ default .name .targetPort }}
+      protocol: {{ default "TCP" .protocol }}
+    {{- end }}
+    {{- else }}
+    {{- range $svc.ports }}
+    - name: {{ .name }}
+      port: {{ default .containerPort .servicePort }}
+      targetPort: {{ .name }}
+      protocol: {{ default "TCP" .protocol }}
+    {{- end }}
+    {{- if ($svc.zap).enabled }}
+    - name: zap
+      port: {{ $svc.zap.port }}
+      targetPort: zap
+      protocol: TCP
+    {{- end }}
+    {{- end }}
+{{- end }}
 {{- end }}
 {{- if and $svc.configFiles (gt (len $svc.configFiles) 0) }}
 ---

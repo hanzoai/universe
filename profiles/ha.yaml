@@ -34,6 +34,8 @@ services:
       enabled: true
       mountPath: /data
       size: 50Gi
+    service:
+      trafficDistribution: PreferSameNode
     pdb:
       enabled: true
       minAvailable: 2
@@ -55,6 +57,8 @@ services:
       enabled: true
       mountPath: /data
       size: 20Gi
+    service:
+      trafficDistribution: PreferSameNode
     pdb:
       enabled: true
       minAvailable: 2
@@ -75,6 +79,8 @@ services:
       enabled: true
       mountPath: /data
       size: 100Gi
+    service:
+      trafficDistribution: PreferSameNode
     pdb:
       enabled: true
       minAvailable: 2
@@ -85,6 +91,8 @@ services:
       enabled: true
       mountPath: /data
       size: 20Gi
+    service:
+      trafficDistribution: PreferSameNode
     pdb:
       enabled: true
       minAvailable: 2
@@ -139,6 +147,7 @@ services:
       INGRESS_IAM_ISSUER: https://hanzo.ai
     service:
       type: LoadBalancer
+      trafficDistribution: PreferSameNode
     pdb:
       enabled: true
       minAvailable: 2

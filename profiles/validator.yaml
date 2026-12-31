@@ -15,6 +15,8 @@ services:
       enabled: true
       mountPath: /data
       hostPath: /var/lib/hanzod
+    service:
+      trafficDistribution: PreferSameNode
     nodeSelector:
       hanzo.ai/validator: "true"
     pdb:
@@ -41,6 +43,8 @@ services:
       enabled: true
       mountPath: /data
       size: 20Gi
+    service:
+      trafficDistribution: PreferSameNode
     pdb:
       enabled: true
       minAvailable: 4
