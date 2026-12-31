@@ -1,12 +1,12 @@
-# The gates of this repository, on our own runners. GitHub runs nothing here.
-# What protects the runners from a fork is the forge, not this file: it withholds
-# secrets, runs a fork's jobs on one-job sandboxed runners and holds a first-time
-# author for approval. The `if` below only skips fork jobs where it is honoured.
+# Hanzo Factory checks the event commit on an isolated native runner.
 name: CI
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   check:
@@ -16,17 +16,10 @@ jobs:
     env:
       GOFLAGS: -p=4
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22
-      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
-      - run: make lint
+      - run: git init -q .
+      - run: git fetch -q --no-tags --depth=1 https://factory.hanzo.ai/hanzoai/universe.git "$GITHUB_SHA"
+      - run: git checkout -q --detach "$GITHUB_SHA"
       - run: make test E2E=0
-      - run: make cover
 
   # Off unless the variable CI_ARM64 is `true`: the arm64 runner node also holds the
   # only live database copy, and its runner pods have no disk I/O bound.
@@ -37,37 +30,26 @@ jobs:
     env:
       GOFLAGS: -p=4
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22
-      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
-      - run: make lint
+      - run: git init -q .
+      - run: git fetch -q --no-tags --depth=1 https://factory.hanzo.ai/hanzoai/universe.git "$GITHUB_SHA"
+      - run: git checkout -q --detach "$GITHUB_SHA"
       - run: make test E2E=0
-      - run: make cover
 
   # Push to main only: a pull request never sees the module token. Skipped until
   # CLOUD_MODULE_TOKEN is provisioned and CLOUD_MODULE_ACCESS is `true`, since a
   # job's own token cannot read the private modules the pinned cloud builds from.
   boot:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.CLOUD_MODULE_ACCESS == 'true'
+    needs: [gates]
     runs-on: linux-amd64
     timeout-minutes: 90
     env:
       BUILD_JOBS: "4"
       GOFLAGS: -p=4
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6.4.0
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22
-      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+      - run: git init -q .
+      - run: git fetch -q --no-tags --depth=1 https://factory.hanzo.ai/hanzoai/universe.git "$GITHUB_SHA"
+      - run: git checkout -q --detach "$GITHUB_SHA"
       # The only step that holds the token: it downloads and runs nothing.
       - run: make e2e-modules
         env:

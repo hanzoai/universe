@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { CLOUD_URL, IAM_CLIENT_ID, httpRequest, isReachable } from "./helpers.ts";
 
 const cloudUp = await isReachable(`${CLOUD_URL}/healthz`);

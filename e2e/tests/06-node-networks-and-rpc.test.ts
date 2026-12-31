@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import YAML from "yaml";
+import { describe, expect, it } from "bun:test";
 import { PUBLIC_LIVE_ENABLED, REPO_ROOT, jsonRpc } from "./helpers.ts";
 
 interface NetworkCell {
@@ -23,13 +22,13 @@ interface ReleasesDoc {
   releases: Record<string, { repo?: string; tag?: string; digest?: string; sourceOnly?: boolean }>;
 }
 
-const networksDoc = YAML.parse(
+const networksDoc = Bun.YAML.parse(
   fs.readFileSync(path.join(REPO_ROOT, "networks.yaml"), "utf8"),
 ) as NetworksDoc;
-const servicesDoc = YAML.parse(
+const servicesDoc = Bun.YAML.parse(
   fs.readFileSync(path.join(REPO_ROOT, "services.yaml"), "utf8"),
 ) as ServicesDoc;
-const releasesDoc = YAML.parse(
+const releasesDoc = Bun.YAML.parse(
   fs.readFileSync(path.join(REPO_ROOT, "releases.yaml"), "utf8"),
 ) as ReleasesDoc;
 

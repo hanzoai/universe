@@ -508,45 +508,6 @@ check_running() {
   else echo "[warn] cloud already running (pid $pid) from a different revision; not restarting: make down && make up"; fi
 }
 
-start_web() {
-  if up_url "$APP_URL/"; then
-    echo "[ok]   web    already serving at $APP_URL (left as is)"
-    return 1
-  fi
-  if [[ -n "${APP_DIR:-}" && -f "$APP_DIR/package.json" ]]; then
-    mkdir -p "$RUN"
-    if command -v pnpm >/dev/null 2>&1; then
-      PORT="${APP_PORT:-3000}" HANZOD_URL="$HANZOD_URL" HANZO_API_URL="$CLOUD_URL" \
-        nohup pnpm --dir "$APP_DIR" run dev >"$RUN/web.log" 2>&1 </dev/null &
-    else
-      PORT="${APP_PORT:-3000}" HANZOD_URL="$HANZOD_URL" HANZO_API_URL="$CLOUD_URL" \
-        nohup npm --prefix "$APP_DIR" run dev >"$RUN/web.log" 2>&1 </dev/null &
-    fi
-    echo $! >"$RUN/web.pid"
-    if command -v node >/dev/null 2>&1; then
-      node -e '
-        const fs = require("node:fs");
-        const log = process.argv[1];
-        const pid = Number(process.argv[2]);
-        const check = () => {
-          try {
-            const txt = fs.readFileSync(log, "utf8");
-            if (/running at|listening on/i.test(txt)) { process.exit(0); }
-          } catch {}
-          try { process.kill(pid, 0); } catch { process.exit(1); }
-        };
-        check();
-        const w = fs.watch(log, check);
-        setTimeout(() => { w.close(); process.exit(0); }, 15000).unref();
-      ' "$RUN/web.log" "$(cat "$RUN/web.pid")" >/dev/null 2>&1 || true
-    fi
-    echo "[ok]   web    $APP_URL"
-    return 0
-  fi
-  echo "[skip] web: set APP_DIR to a checkout of the web app to run it"
-  return 1
-}
-
 cmd_up() {
   # cloud reads an unset or unknown CLOUD_NETWORK as mainnet.
   [[ "$NETWORK" == devnet || "$NETWORK" == testnet ]] ||
@@ -572,7 +533,7 @@ cmd_up() {
   elif [[ -n "${APP_DIR:-}" && -f "$APP_DIR/package.json" ]]; then
     canonical "$APP_DIR" >"$RUN/web.dir"
     SET=("HOME=$HOME" "PORT=${APP_PORT:-3000}" "HANZO_API_URL=$CLOUD_URL" "CLOUD_NETWORK=$NETWORK")
-    launch web "$APP_DIR" pnpm run dev
+    launch web "$APP_DIR" bun --bun run dev
     echo "[ok]   web    $APP_URL"
   else echo "[skip] web: set APP_DIR to a checkout of the web app to run it"; fi
 
@@ -672,14 +633,14 @@ cmd_suite() {
   SUITE=1
   cmd_up
   cd "$ROOT/e2e"
-  [[ -d node_modules ]] || npm ci --no-audit --no-fund
+  [[ -d node_modules ]] || bun install --frozen-lockfile --ignore-scripts
   export E2E_CLOUD_URL="$CLOUD_URL" E2E_HANZOD_URL="$HANZOD_URL" E2E_PUBLIC=0 E2E_OWN_STACK="${E2E_OWN_STACK:-$STARTED}"
   if [[ -n "$CONSOLE_OUT_DIR" ]]; then export E2E_CONSOLE_OUT_DIR="$CONSOLE_OUT_DIR"; fi
   if [[ -n "$CONSOLE_CRM_OUT_DIR" ]]; then export E2E_CONSOLE_CRM_OUT_DIR="$CONSOLE_CRM_OUT_DIR"; fi
   if [[ -n "$CONSOLE_URL" ]]; then export E2E_CONSOLE_URL="$CONSOLE_URL"; fi
-  npm test --silent
+  bun run test
   # Alone, after the others: it stops and starts the stack.
-  npm run --silent test:restart
+  bun run test:restart
 }
 
 free_block() {
@@ -788,7 +749,7 @@ cmd_clean() {
     { ! kill -0 "$(cat "$file")" 2>/dev/null && [[ -z "$(running "$(basename "$file" .pid)")" ]]; } ||
       { echo "[error] a process recorded in $file is running: make down first" >&2; exit 1; }
   done
-  rm -rf "${ROOT:?}/bin" "$ROOT/e2e/node_modules" "$ROOT/e2e/coverage" "$ROOT/e2e/.vitest"
+  rm -rf "${ROOT:?}/bin" "$ROOT/e2e/node_modules" "$ROOT/e2e/coverage"
   echo "[ok]   build output removed from the repository"
   guard_state
   [[ -f "$MARK" ]] || { echo "[skip] $STATE: not marked as this stack's, nothing removed there"; return; }

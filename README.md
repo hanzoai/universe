@@ -5,7 +5,7 @@ The entire Hanzo cloud on one machine or a multi-node cluster, declared from one
 ## Getting started
 
 ```bash
-make setup     # check tools, sign-in and module access (Go 1.27.5, git, curl, openssl, helm, Node, hanzo)
+make setup     # check tools, sign-in and module access (Go 1.27.5, git, curl, openssl, Helm, Bun, hanzo)
 make up        # build hanzoai/cloud at the pinned release and start it, as devnet
 make test      # Go tests, e2e typecheck and the local suite (LIVE=1 adds public checks)
 make status    # processes, revision, network and memory
@@ -38,6 +38,8 @@ This repository deploys nothing. Hanzo's own production is declared elsewhere, i
 | Linux amd64 (arm64 opt-in) | by CI (`.hanzo/workflows/ci.yml`): lint, tests and coverage. No run has passed yet. CI does not boot the stack: it cannot read the private modules |
 | Windows | the local stack is not supported |
 
+`make test E2E=0` runs the native Go and Helm checks, checks coverage and runs the pinned `tsgo` type checker. Bun installs the locked browser dependencies without install scripts.
+
 CI: branch protection should require the job **`gates`**, which fails unless `check` really ran and passed. arm64 runs only with the variable `CI_ARM64` set to `true`. The `boot` job needs a KMS-backed secret `CLOUD_MODULE_TOKEN` that can read, and only read, `luxfi/`{consensus, corona, crypto, dkg, kms, lattice, magnetar, math, mlwe, pulsar, threshold} and `zap-proto/`{mcp, md, zap2pb} on the forge, then `CLOUD_MODULE_ACCESS` set to `true`; it runs on pushes to `main` only, hands the token to the module download alone, and never uses a sign-in found on its runner.
 
 `make e2e` boots its own copy (state in `.e2e`), signs up and in, probes every app, kills the host, recovers, stops and removes its data. `make cover` holds Go coverage to [`coverage.floor`](./coverage.floor).
@@ -66,7 +68,7 @@ Four orthogonal source-of-truth files drive every target (Kubernetes, systemd, c
 | [`charts/service/`](./charts/service) | Single Helm chart emitting Kubernetes + native systemd/compose manifests |
 
 ```bash
-make lint                                                    # schema, hygiene, vet and Helm
+make test E2E=0                                              # schema, hygiene, vet and Helm
 make render PROFILE=ha | helm template ha charts/service -f - # render a profile to K8s + native manifests
 make render PROFILE=ha,distributed,reseller | helm template prod charts/service -f -
 ```

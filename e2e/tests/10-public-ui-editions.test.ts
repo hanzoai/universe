@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import {
   ERROR_BOUNDARY_RE,
   PUBLIC_LIVE_ENABLED,

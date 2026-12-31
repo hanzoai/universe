@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { CLOUD_URL, HANZOD_TOKEN, HANZOD_URL, httpRequest, isReachable } from "./helpers.ts";
 
 const hanzodUp = await isReachable(`${HANZOD_URL}/healthz`);

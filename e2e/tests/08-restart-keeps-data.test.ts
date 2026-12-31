@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { CLOUD_URL, IAM_CLIENT_ID, REPO_ROOT, httpRequest } from "./helpers.ts";
 
 const reason =

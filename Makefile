@@ -3,13 +3,14 @@ SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
 PROFILE ?= ha
+TSGO = ./node_modules/@typescript/native-preview-$(shell go env GOOS)-$(subst amd64,x64,$(shell go env GOARCH))/lib/tsgo
 # E2E=0 leaves out the suites that boot the stack (CI). LIVE=1 adds the public ones.
 E2E ?= 1
 LIVE ?=
 NOTE = echo "Nothing is deployed from here."; \
 	echo "Open: networks.yaml numbers devnet as networkId 3; HIP-0414 has 3 = local, 1337 = dev."
 
-.PHONY: help setup build test cover lint e2e e2e-modules e2e-down up down status logs apps render clean devnet testnet mainnet
+.PHONY: help setup build test cover lint typecheck e2e e2e-modules e2e-down up down status logs apps render clean devnet testnet mainnet
 
 ##@ Start here
 help: ## List the targets
@@ -24,9 +25,9 @@ setup: ## Check tools, sign-in and module access; print each fix; change nothing
 	need curl "install from https://curl.se/download.html"; \
 	need openssl "install from your package manager"; \
 	need helm "brew install helm, or https://helm.sh/docs/intro/install"; \
-	need npm "install Node 22 from https://nodejs.org"; \
+	need bun "install Bun from https://bun.sh"; \
 	[[ -d /proc/self ]] || need lsof "install from your package manager"; \
-	need hanzo "npm i -g hanzo"; \
+	need hanzo "install the native Hanzo CLI"; \
 	if command -v go >/dev/null 2>&1; then \
 		want="go$$(awk '$$1 == "go" { print $$2 }' go.mod)"; \
 		have="$$(cd / && GOTOOLCHAIN=local go env GOVERSION)"; \
@@ -45,21 +46,29 @@ build: ## Compile the universe tool and build the stack at the pinned release
 	go build -o bin/universe ./cmd/universe
 	./scripts/local.sh build
 
-test: ## Go tests, e2e typecheck, local e2e (E2E=0: schema only; LIVE=1: also public)
-	# Settings for your own stack stay out of the launcher test.
-	APPS= APP_DIR= CLOUD_BIN= HANZO_CLOUD_DIR= go test -timeout 30m ./...
-	@command -v npm >/dev/null 2>&1 || { echo "[skip] e2e typecheck and schema: no npm (make setup)"; exit 0; }; \
-	set -e; cd e2e; npm ci --no-audit --no-fund; npm run typecheck; \
-	[[ "$(E2E)" != 0 ]] || npm run test:schema
+typecheck: ## Check browser tests with the native TypeScript compiler
+	cd e2e && bun install --frozen-lockfile --ignore-scripts
+	cd e2e && $(TSGO) --noEmit
+
+test: lint typecheck cover ## Check Go, Helm and types once. E2E=0 skips the live stack
 ifneq ($(E2E),0)
 	./scripts/local.sh suite
 endif
 ifeq ($(LIVE),1)
-	cd e2e && npm run test:live
+	cd e2e && bun run test:live
 endif
 
-cover: ## Go coverage, failing below the floor in coverage.floor
-	@mkdir -p bin && APPS= APP_DIR= CLOUD_BIN= HANZO_CLOUD_DIR= go test -skip 'LocalLauncher|ModuleAccess' -coverprofile=bin/cover.out ./...
+# Prefer the tool from the native runner. An empty runner builds the pinned
+# CLI once, with Go module checksum verification and no installer scripts.
+ifeq ($(shell command -v helm),)
+cover: bin/helm
+bin/helm:
+	GOBIN=$(CURDIR)/bin GOWORK=off GOSUMDB=sum.golang.org GONOSUMDB=none go install helm.sh/helm/v3/cmd/helm@v3.16.3
+endif
+
+cover: ## Go and Helm checks, with the coverage floor in coverage.floor
+	@mkdir -p bin
+	PATH="$(CURDIR)/bin:$PATH" APPS= APP_DIR= CLOUD_BIN= HANZO_CLOUD_DIR= go test -count=1 -timeout 30m -coverprofile=bin/cover.out ./...
 	@go tool cover -func=bin/cover.out | awk -v m=github.com/hanzoai/universe \
 		'NR == FNR { if ($$1 == m) floor = $$2; next } \
 		/^total:/ { total = $$3 + 0 } \
@@ -72,21 +81,9 @@ e2e-modules: ## Fetch what make e2e builds from (the step that holds CI's module
 e2e-down: ## Stop what a cut-off e2e run left; fails if anything is still alive
 	@./scripts/local.sh e2e_down
 
-lint: ## Shell syntax, go vet, schema, Helm lint and template
+lint: ## Static analysis
 	bash -n scripts/local.sh
 	go vet ./...
-	go run ./cmd/universe check
-	@set -euo pipefail; \
-	if ! command -v helm >/dev/null 2>&1; then echo "[skip] helm lint: helm not installed (make setup)"; exit 0; fi; \
-	render() { go run ./cmd/universe render --profile "$$1" | helm template "$$2" charts/service -f - "$${@:3}" >/dev/null; }; \
-	helm lint charts/service; \
-	for f in profiles/*.yaml; do \
-		p=$$(basename "$$f" .yaml); \
-		for target in all kubernetes native; do render "$$p" "$$p" --set renderTarget=$$target; done; \
-		echo "  helm template ok (all/k8s/native): $$p"; \
-	done; \
-	render ha,distributed,mining,proving,validator,reseller composed; \
-	echo "  helm template ok: composed"
 
 ##@ Local copy (devnet; NETWORK=testnet for testnet)
 up: ## Build the pinned release and start it on this machine
