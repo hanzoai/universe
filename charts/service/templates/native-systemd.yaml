@@ -1,3 +1,4 @@
+{{- /* Only hanzod runs directly on cluster hosts under User=hanzo, Group=hanzo, NoNewPrivileges=true (no root or privilege escalation). */ -}}
 {{- $target := default "all" .Values.renderTarget -}}
 {{- if and (or (eq $target "native") (eq $target "all")) (gt (len .Values.services) 0) -}}
 apiVersion: v1

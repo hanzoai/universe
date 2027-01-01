@@ -11,9 +11,11 @@ services:
     zapPort: 9653
     healthz: /healthz
 
-  # One hanzod per machine, and no engine, router or Kai service beside it. hanzod serves
-  # Zen7 through hanzo-engine (supervised or embedded) and provides Quasar Pure-PQ ZAP
-  # coordination (:9999). Kai and Enso are not open source: they are
+  # One hanzod per machine, and no engine, router or Kai service beside it. Only hanzod
+  # runs directly on a host (User=hanzo, Group=hanzo, NoNewPrivileges=true, no root or
+  # privilege escalation); all other workloads run as non-root containers (runAsUser: 1000).
+  # hanzod serves Zen7 through hanzo-engine (supervised or embedded) and provides Quasar
+  # Pure-PQ ZAP coordination (:9999). Kai and Enso are not open source: they are
   # reached through Hanzo AI (the `ai` part of cloud), not through hanzod.
   hanzod:
     release: hanzod

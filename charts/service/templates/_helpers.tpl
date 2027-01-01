@@ -36,6 +36,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 User={{ default $defaults.nativeUser ($svc.native).user }}
+Group={{ default $defaults.nativeGroup ($svc.native).group }}
 {{- if ($svc.persistence).enabled }}
 StateDirectory=hanzo/{{ $name }}
 WorkingDirectory={{ default (printf "%s/%s" $defaults.nativeDataRoot $name) ($svc.native).workingDir }}
@@ -63,6 +64,9 @@ WantedBy=multi-user.target
 {{- $svc := .svc -}}
 {{ $name }}:
   image: {{ include "service.imageRef" $svc.image }}
+  user: "1000:1000"
+  security_opt:
+    - no-new-privileges:true
   restart: unless-stopped
   {{- with $svc.command }}
   entrypoint:

@@ -118,6 +118,11 @@ var (
 		"mpc-" + "node",
 		"-head" + "less",
 		"-p" + "db",
+		"su" + "do",
+		"user=" + "root",
+		"execstartpre=" + "+",
+		"runasuser: " + "0",
+		"privileged: " + "true",
 	}
 )
 

@@ -66,10 +66,14 @@ spec:
       {{- if $svc.serviceAccountName }}
       serviceAccountName: {{ $svc.serviceAccountName }}
       {{- end }}
+      securityContext:
+        {{- toYaml (default $.Values.defaults.podSecurityContext $svc.podSecurityContext) | nindent 8 }}
       containers:
         - name: {{ $name }}
           image: {{ include "service.imageRef" $svc.image | quote }}
           imagePullPolicy: {{ default $.Values.defaults.pullPolicy ($svc.image).pullPolicy }}
+          securityContext:
+            {{- toYaml (default $.Values.defaults.securityContext $svc.securityContext) | nindent 12 }}
           {{- with $svc.command }}
           command:
             {{- toYaml . | nindent 12 }}

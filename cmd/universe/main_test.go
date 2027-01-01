@@ -114,9 +114,26 @@ func TestRenderAllProfiles(t *testing.T) {
 						"maxUnavailable: 0",
 						"minAvailable: 2",
 						"pg_isready",
+						"runAsNonRoot: true",
+						"runAsUser: 1000",
+						"allowPrivilegeEscalation: false",
+						"privileged: false",
+						"User=hanzo",
+						"Group=hanzo",
+						"NoNewPrivileges=true",
 					} {
 						if !bytes.Contains(out, []byte(want)) {
 							t.Fatalf("composed chart missing %q", want)
+						}
+					}
+					for _, forbid := range []string{
+						"runAsUser: 0",
+						"User=root",
+						"ExecStartPre=+",
+						"privileged: true",
+					} {
+						if bytes.Contains(out, []byte(forbid)) {
+							t.Fatalf("composed chart must not contain %q", forbid)
 						}
 					}
 				}
@@ -1551,7 +1568,7 @@ services:
 
 	t.Run("repo hygiene forbidden literal and secret pattern", func(t *testing.T) {
 		dir := validRepoFixture(t)
-		mustWrite(t, filepath.Join(dir, "README.md"), "Do not use /"+"api"+"/v1, play"+"wright, et"+"cd, ki"+"ne, na"+"ts://, mpc-"+"node, or d"+"ds here.\n")
+		mustWrite(t, filepath.Join(dir, "README.md"), "Do not use /"+"api"+"/v1, play"+"wright, et"+"cd, ki"+"ne, na"+"ts://, mpc-"+"node, su"+"do, user="+"root, execstartpre="+"+, runasuser: "+"0, privileged: "+"true, or d"+"ds here.\n")
 		mustWrite(t, filepath.Join(dir, "e2e", "tests", "bad.ts"), "const k = \""+"sk-"+"ABCDEFGHIJKLMNOPQRSTUVWX\";\n")
 		err := runCheck(dir)
 		if err == nil {
@@ -1564,6 +1581,11 @@ services:
 			"forbidden token \"kine\"",
 			"forbidden token \"nats://\"",
 			"forbidden token \"mpc-node\"",
+			"forbidden token \"sudo\"",
+			"forbidden token \"user=root\"",
+			"forbidden token \"execstartpre=+\"",
+			"forbidden token \"runasuser: 0\"",
+			"forbidden token \"privileged: true\"",
 			"private customer enclave token",
 			"matches secret token pattern",
 		} {
