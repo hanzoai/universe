@@ -470,17 +470,13 @@ func TestOneHanzodPerMachine(t *testing.T) {
 	if hd.ZapPort != 9999 {
 		t.Fatalf("hanzod zapPort = %d, want 9999", hd.ZapPort)
 	}
-	hasQuasar := false
 	for _, p := range hd.Ports {
-		if p.Port == 2379 {
-			t.Fatal("hanzod still declares legacy port 2379")
+		if p.Port == 2379 || p.Port == 9182 {
+			t.Fatalf("hanzod still declares legacy port %d", p.Port)
 		}
-		if p.Name == "consensus" && p.Port == 9182 {
-			hasQuasar = true
+		if p.Port == hd.ZapPort {
+			t.Fatalf("hanzod port %q duplicates zapPort %d", p.Name, hd.ZapPort)
 		}
-	}
-	if !hasQuasar {
-		t.Fatalf("hanzod missing Quasar coordinator consensus port 9182: %+v", hd.Ports)
 	}
 	for name, svc := range u.Services {
 		for _, suffix := range []string{"-node", "-headless", "-ha", "-svc", "-pdb"} {

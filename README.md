@@ -75,7 +75,7 @@ make render PROFILE=ha,distributed,reseller | helm template prod charts/service 
 
 ## Architecture
 
-Universe declares desired state for cloud, ingress, data plane, and chain networks. One `hanzod` per machine provides Quasar-native Pure-PQ ZAP coordination (`:9999` / `:9182`); `hanzoai/cd` and `hanzoai/operator` reconcile cluster workloads; `hanzoai/ingress` and pluggable `hanzoai/edge` own L4/L7 edge routing. See [HIP-0125](https://github.com/hanzoai/hips/blob/main/HIPs/hip-0125-consensus-plugin-placement-platform.md).
+Universe declares desired state for cloud, ingress, data plane, and chain networks. One `hanzod` per machine provides Quasar-native Pure-PQ ZAP coordination (`:9999`); `hanzoai/cd` and `hanzoai/operator` reconcile cluster workloads; `hanzoai/ingress` and pluggable `hanzoai/edge` own L4/L7 edge routing. See [HIP-0125](https://github.com/hanzoai/hips/blob/main/HIPs/hip-0125-consensus-plugin-placement-platform.md).
 
 ## License
 

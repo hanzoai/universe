@@ -13,7 +13,7 @@ services:
 
   # One hanzod per machine, and no engine, router or Kai service beside it. hanzod serves
   # Zen7 through hanzo-engine (supervised or embedded) and provides Quasar Pure-PQ ZAP
-  # coordination (:9999 ZAP / :9182 Quasar). Kai and Enso are not open source: they are
+  # coordination (:9999). Kai and Enso are not open source: they are
   # reached through Hanzo AI (the `ai` part of cloud), not through hanzod.
   hanzod:
     release: hanzod
@@ -24,8 +24,6 @@ services:
         port: 3690
       - name: p2p
         port: 3691
-      - name: consensus
-        port: 9182
     zapPort: 9999
     healthz: /healthz
 
