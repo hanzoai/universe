@@ -79,6 +79,7 @@ var (
 	commitRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	rpcURLRe = regexp.MustCompile(`^https://.+/v1/chain/(c|zoo|hanzo)/rpc$`)
 	secretRe = regexp.MustCompile(`(sk-[A-Za-z0-9]{20,}|gh[po]_[A-Za-z0-9]{20,})`)
+	ddsRe    = regexp.MustCompile(`(?i)\b` + `d` + `ds\b`)
 
 	families     = []string{"lux", "hanzo", "zoo"}
 	environments = map[string]int{"mainnet": 1, "testnet": 2, "devnet": 3}
@@ -101,9 +102,22 @@ var (
 		"-v" + "an",
 		":" + "latest",
 		"clickhouse-" + "server",
+		"clickhouse-" + "keeper",
 		"/etc/postgresql/" + "postgresql.conf",
 		"play" + "wright",
 		"puppe" + "teer",
+		"et" + "cd",
+		"ki" + "ne",
+		"zoo" + "keeper",
+		"pat" + "roni",
+		"senti" + "nel",
+		"liquidity." + "io",
+		"sat" + "schel",
+		"rabbit" + "mq",
+		"na" + "ts://",
+		"mpc-" + "node",
+		"-head" + "less",
+		"-p" + "db",
 	}
 )
 
@@ -512,6 +526,9 @@ func scanRepoHygiene(root string, errs *[]string) error {
 		if secretRe.MatchString(text) {
 			*errs = append(*errs, fmt.Sprintf("hygiene: %s matches secret token pattern", rel))
 		}
+		if ddsRe.MatchString(text) {
+			*errs = append(*errs, fmt.Sprintf("hygiene: %s contains private customer enclave token", rel))
+		}
 	}
 	for _, target := range scanTargets {
 		p := filepath.Join(root, target)
@@ -624,6 +641,11 @@ func buildHelmService(svc Service, rel Release, delta map[string]any) map[string
 }
 
 func buildProbes(svc Service) map[string]any {
+	if strings.HasPrefix(svc.Healthz, "exec:") {
+		cmd := strings.Fields(strings.TrimPrefix(svc.Healthz, "exec:"))
+		probe := map[string]any{"enabled": true, "exec": cmd}
+		return map[string]any{"liveness": probe, "readiness": probe}
+	}
 	if strings.HasPrefix(svc.Healthz, "tcp:") {
 		port := strings.TrimPrefix(svc.Healthz, "tcp:")
 		probe := map[string]any{"enabled": true, "tcpSocket": true, "port": port}

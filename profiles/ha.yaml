@@ -26,6 +26,7 @@ services:
       SQL_USER: hanzo
       SQL_DB: cloud
       SQL_HA_QUORUM: "2/3"
+      HANZO_QUASAR_ZAP: zap://hanzod.hanzo.svc.cluster.local:9182
     envFrom:
       - secretRef:
           name: sql-credentials
@@ -123,8 +124,9 @@ services:
       CLOUD_SQL_DSN: sql://sql.hanzo.svc.cluster.local:9651/cloud
       CLOUD_KV_ADDR: zap://kv.hanzo.svc.cluster.local:9653
       CLOUD_S3_ZAP: zap://s3.hanzo.svc.cluster.local:18901
-      CLOUD_PUBSUB_URL: nats://pubsub.hanzo.svc.cluster.local:4222
+      CLOUD_PUBSUB_URL: pubsub://pubsub.hanzo.svc.cluster.local:4222
       CLOUD_GIT_URL: http://git.hanzo.svc.cluster.local:3000
+      HANZO_QUASAR_ZAP: zap://hanzod.hanzo.svc.cluster.local:9182
       IAM_DEV_BOOTSTRAP: "0"
     pdb:
       enabled: true

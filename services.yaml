@@ -12,8 +12,9 @@ services:
     healthz: /healthz
 
   # One hanzod per machine, and no engine, router or Kai service beside it. hanzod serves
-  # Zen7 through hanzo-engine (supervised or embedded). Kai and Enso are not open source:
-  # they are reached through Hanzo AI (the `ai` part of cloud), not through hanzod.
+  # Zen7 through hanzo-engine (supervised or embedded) and provides Quasar Pure-PQ ZAP
+  # coordination (:9999 ZAP / :9182 Quasar). Kai and Enso are not open source: they are
+  # reached through Hanzo AI (the `ai` part of cloud), not through hanzod.
   hanzod:
     release: hanzod
     kind: DaemonSet
@@ -24,7 +25,8 @@ services:
       - name: p2p
         port: 3691
       - name: consensus
-        port: 2379
+        port: 9182
+    zapPort: 9999
     healthz: /healthz
 
   operator:
@@ -44,7 +46,7 @@ services:
       - name: sql
         port: 5432
     zapPort: 9651
-    healthz: tcp:zap
+    healthz: exec:pg_isready -U hanzo -h 127.0.0.1 -p 5432
 
   kv:
     release: kv
@@ -54,7 +56,7 @@ services:
       - name: kv
         port: 6379
     zapPort: 9653
-    healthz: tcp:zap
+    healthz: exec:hanzo-kv-cli -p 6379 ping
 
   s3:
     release: s3
@@ -68,7 +70,7 @@ services:
       - name: filer
         port: 8888
     zapPort: 18901
-    healthz: tcp:zap
+    healthz: master:/cluster/status
 
   pubsub:
     release: pubsub

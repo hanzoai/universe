@@ -68,7 +68,7 @@ endif
 
 cover: ## Go and Helm checks, with the coverage floor in coverage.floor
 	@mkdir -p bin
-	PATH="$(CURDIR)/bin:$PATH" APPS= APP_DIR= CLOUD_BIN= HANZO_CLOUD_DIR= go test -count=1 -timeout 30m -coverprofile=bin/cover.out ./...
+	PATH="$(CURDIR)/bin:$$PATH" APPS= APP_DIR= CLOUD_BIN= HANZO_CLOUD_DIR= go test -count=1 -timeout 30m -coverprofile=bin/cover.out ./...
 	@go tool cover -func=bin/cover.out | awk -v m=github.com/hanzoai/universe \
 		'NR == FNR { if ($$1 == m) floor = $$2; next } \
 		/^total:/ { total = $$3 + 0 } \

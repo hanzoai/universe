@@ -16,6 +16,33 @@ metadata:
 spec:
   {{- if eq $kind "StatefulSet" }}
   serviceName: {{ $name }}
+  updateStrategy:
+    {{- if $svc.updateStrategy }}
+    {{- toYaml $svc.updateStrategy | nindent 4 }}
+    {{- else }}
+    type: RollingUpdate
+    {{- end }}
+  {{- end }}
+  {{- if eq $kind "Deployment" }}
+  strategy:
+    {{- if $svc.strategy }}
+    {{- toYaml $svc.strategy | nindent 4 }}
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    {{- end }}
+  {{- end }}
+  {{- if eq $kind "DaemonSet" }}
+  updateStrategy:
+    {{- if $svc.updateStrategy }}
+    {{- toYaml $svc.updateStrategy | nindent 4 }}
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+    {{- end }}
   {{- end }}
   {{- if ne $kind "DaemonSet" }}
   replicas: {{ $replicas }}
@@ -35,6 +62,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
     spec:
+      terminationGracePeriodSeconds: {{ default 60 $svc.terminationGracePeriodSeconds }}
       {{- if $svc.serviceAccountName }}
       serviceAccountName: {{ $svc.serviceAccountName }}
       {{- end }}
@@ -74,9 +102,25 @@ spec:
           envFrom:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          {{- if $svc.lifecycle }}
+          lifecycle:
+            {{- toYaml $svc.lifecycle | nindent 12 }}
+          {{- else if ne (toString (default 15 $svc.preStopSleep)) "0" }}
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - /bin/sh
+                  - -c
+                  - sleep {{ default 15 $svc.preStopSleep }}
+          {{- end }}
           {{- if and $svc.probes ($svc.probes.liveness) ($svc.probes.liveness.enabled) }}
           livenessProbe:
-            {{- if $svc.probes.liveness.tcpSocket }}
+            {{- if $svc.probes.liveness.exec }}
+            exec:
+              command:
+                {{- toYaml $svc.probes.liveness.exec | nindent 16 }}
+            {{- else if $svc.probes.liveness.tcpSocket }}
             tcpSocket:
               port: {{ $svc.probes.liveness.port }}
             {{- else }}
@@ -86,10 +130,16 @@ spec:
             {{- end }}
             initialDelaySeconds: {{ default 10 $svc.probes.liveness.initialDelaySeconds }}
             periodSeconds: {{ default 15 $svc.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ default 3 $svc.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ default 6 $svc.probes.liveness.failureThreshold }}
           {{- end }}
           {{- if and $svc.probes ($svc.probes.readiness) ($svc.probes.readiness.enabled) }}
           readinessProbe:
-            {{- if $svc.probes.readiness.tcpSocket }}
+            {{- if $svc.probes.readiness.exec }}
+            exec:
+              command:
+                {{- toYaml $svc.probes.readiness.exec | nindent 16 }}
+            {{- else if $svc.probes.readiness.tcpSocket }}
             tcpSocket:
               port: {{ $svc.probes.readiness.port }}
             {{- else }}
@@ -99,6 +149,8 @@ spec:
             {{- end }}
             initialDelaySeconds: {{ default 5 $svc.probes.readiness.initialDelaySeconds }}
             periodSeconds: {{ default 10 $svc.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ default 3 $svc.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ default 6 $svc.probes.readiness.failureThreshold }}
           {{- end }}
           {{- if or ($svc.persistence).enabled (and $svc.configFiles (gt (len $svc.configFiles) 0)) }}
           volumeMounts:
@@ -292,7 +344,11 @@ metadata:
   labels:
     {{- include "service.labels" $ctx | nindent 4 }}
 spec:
+  {{- if hasKey $svc.pdb "maxUnavailable" }}
+  maxUnavailable: {{ $svc.pdb.maxUnavailable }}
+  {{- else }}
   minAvailable: {{ default 1 $svc.pdb.minAvailable }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "service.selectorLabels" $ctx | nindent 6 }}

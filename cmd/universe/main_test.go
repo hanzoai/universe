@@ -106,8 +106,19 @@ func TestRenderAllProfiles(t *testing.T) {
 			}
 			for _, target := range []string{"all", "kubernetes", "native"} {
 				out := helm(t, values, "template", name, "charts/service", "-f", "-", "--set", "renderTarget="+target)
-				if name == "composed" && target == "all" && !bytes.Contains(out, []byte("ghcr.io/hanzoai/edge")) {
-					t.Fatal("composed chart lost the edge image")
+				if name == "composed" && target == "all" {
+					for _, want := range []string{
+						"ghcr.io/hanzoai/edge",
+						"terminationGracePeriodSeconds: 60",
+						"sleep 15",
+						"maxUnavailable: 0",
+						"minAvailable: 2",
+						"pg_isready",
+					} {
+						if !bytes.Contains(out, []byte(want)) {
+							t.Fatalf("composed chart missing %q", want)
+						}
+					}
 				}
 				workloads := make(map[string]bool)
 				native := make(map[string]bool)
@@ -452,8 +463,34 @@ func TestOneHanzodPerMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := u.Services["hanzod"].Kind; got != "DaemonSet" {
+	hd := u.Services["hanzod"]
+	if got := hd.Kind; got != "DaemonSet" {
 		t.Fatalf("hanzod kind = %q, want DaemonSet", got)
+	}
+	if hd.ZapPort != 9999 {
+		t.Fatalf("hanzod zapPort = %d, want 9999", hd.ZapPort)
+	}
+	hasQuasar := false
+	for _, p := range hd.Ports {
+		if p.Port == 2379 {
+			t.Fatal("hanzod still declares legacy port 2379")
+		}
+		if p.Name == "consensus" && p.Port == 9182 {
+			hasQuasar = true
+		}
+	}
+	if !hasQuasar {
+		t.Fatalf("hanzod missing Quasar coordinator consensus port 9182: %+v", hd.Ports)
+	}
+	for name, svc := range u.Services {
+		for _, suffix := range []string{"-node", "-headless", "-ha", "-svc", "-pdb"} {
+			if strings.HasSuffix(name, suffix) {
+				t.Fatalf("services.%s violates flat single-word naming (%s)", name, suffix)
+			}
+		}
+		if strings.HasPrefix(svc.Healthz, "tcp:") {
+			t.Fatalf("services.%s uses blind tcp probe %q; require real HTTP or exec probe", name, svc.Healthz)
+		}
 	}
 	for _, gone := range []string{"engine", "zen-router", "kai"} {
 		if _, ok := u.Services[gone]; ok {
@@ -1518,13 +1555,22 @@ services:
 
 	t.Run("repo hygiene forbidden literal and secret pattern", func(t *testing.T) {
 		dir := validRepoFixture(t)
-		mustWrite(t, filepath.Join(dir, "README.md"), "Do not use /"+"api"+"/v1 or play"+"wright here.\n")
+		mustWrite(t, filepath.Join(dir, "README.md"), "Do not use /"+"api"+"/v1, play"+"wright, et"+"cd, ki"+"ne, na"+"ts://, mpc-"+"node, or d"+"ds here.\n")
 		mustWrite(t, filepath.Join(dir, "e2e", "tests", "bad.ts"), "const k = \""+"sk-"+"ABCDEFGHIJKLMNOPQRSTUVWX\";\n")
 		err := runCheck(dir)
 		if err == nil {
 			t.Fatal("expected hygiene errors")
 		}
-		for _, want := range []string{"forbidden token \"/api/\"", "forbidden token \"playwright\"", "matches secret token pattern"} {
+		for _, want := range []string{
+			"forbidden token \"/api/\"",
+			"forbidden token \"playwright\"",
+			"forbidden token \"etcd\"",
+			"forbidden token \"kine\"",
+			"forbidden token \"nats://\"",
+			"forbidden token \"mpc-node\"",
+			"private customer enclave token",
+			"matches secret token pattern",
+		} {
 			if !strings.Contains(err.Error(), want) {
 				t.Fatalf("expected %q in error:\n%v", want, err)
 			}
@@ -1562,6 +1608,13 @@ func TestRunRenderBranchesAndProbes(t *testing.T) {
       - { name: sql, port: 5432 }
     zapPort: 9651
     healthz: tcp:zap
+  execapp:
+    release: srcapp
+    kind: StatefulSet
+    binary: /usr/local/bin/execapp
+    ports:
+      - { name: sql, port: 5432 }
+    healthz: exec:pg_isready -U hanzo -h 127.0.0.1 -p 5432
   brokenrel:
     release: nope
     kind: Deployment
@@ -1577,6 +1630,7 @@ capabilities:
 services:
   hanzod: { replicas: 1 }
   srcapp: { replicas: 2 }
+  execapp: { replicas: 1 }
 `)
 	mustWrite(t, filepath.Join(dir, "profiles", "badsvc.yaml"), `profile: badsvc
 namespace: hanzo
@@ -1600,6 +1654,7 @@ services:
 		"protocol: TCP",
 		"port: monitor",
 		"tcpSocket: true",
+		"pg_isready",
 		"port: zap",
 		"port: 9653",
 	} {

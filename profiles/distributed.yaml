@@ -7,7 +7,7 @@ capabilities:
 
 services:
   datastore:
-    replicas: 2
+    replicas: 3
     persistence:
       enabled: true
       mountPath: /data
@@ -16,7 +16,7 @@ services:
       trafficDistribution: PreferSameNode
     pdb:
       enabled: true
-      minAvailable: 1
+      minAvailable: 2
 
   flow:
     replicas: 2
