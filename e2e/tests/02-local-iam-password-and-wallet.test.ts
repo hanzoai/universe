@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { BrowserSession } from "@hanzo/browser";
 import {
   APP_URL,

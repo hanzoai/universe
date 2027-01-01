@@ -2,22 +2,24 @@
   "name": "@hanzo/universe-e2e",
   "version": "0.1.0",
   "private": true,
-  "description": "Local sovereign agentic E2E suite for Hanzo Universe (OSS) using Vitest and @hanzo/browser",
+  "description": "Hanzo Universe browser tests with Bun and @hanzo/browser",
   "type": "module",
   "scripts": {
-    "test": "vitest run tests/01* tests/02* tests/03* tests/04* tests/07* tests/09*",
-    "test:restart": "vitest run tests/08-restart-keeps-data.test.ts",
-    "test:live": "vitest run tests/05* tests/06* tests/10*",
-    "test:schema": "vitest run tests/07-schema-and-helm.test.ts",
-    "test:ui": "vitest run tests/09*",
-    "test:ui:live": "vitest run tests/10*",
-    "typecheck": "tsc --noEmit"
+    "test": "bun test --timeout 60000 ./tests/01* ./tests/02* ./tests/03* ./tests/04* ./tests/09*",
+    "test:restart": "bun test --timeout 60000 ./tests/08*",
+    "test:live": "bun test --timeout 60000 ./tests/05* ./tests/06* ./tests/10*",
+    "test:ui": "bun test --timeout 60000 ./tests/09*",
+    "test:ui:live": "bun test --timeout 60000 ./tests/10*"
   },
   "devDependencies": {
-    "@hanzo/browser": "^0.1.0",
-    "@types/node": "^22.0.0",
-    "typescript": "^5.7.0",
-    "vitest": "^3.0.0",
-    "yaml": "^2.7.0"
+    "@hanzo/browser": "0.1.0",
+    "@types/bun": "1.3.9",
+    "@types/node": "22.20.8"
+  },
+  "optionalDependencies": {
+    "@typescript/native-preview-darwin-arm64": "7.0.0-dev.20260707.2",
+    "@typescript/native-preview-darwin-x64": "7.0.0-dev.20260707.2",
+    "@typescript/native-preview-linux-arm64": "7.0.0-dev.20260707.2",
+    "@typescript/native-preview-linux-x64": "7.0.0-dev.20260707.2"
   }
 }

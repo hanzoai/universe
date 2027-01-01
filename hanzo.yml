@@ -1,7 +1,5 @@
 name: universe-oss
 
 test:
-  - name: lint-and-tests
-    run: |
-      set -euo pipefail
-      make lint test E2E=0
+  - name: check
+    run: make test E2E=0

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 import { HANZOD_TOKEN, HANZOD_URL, httpRequest, isReachable } from "./helpers.ts";
 
 interface HanzodInfo {

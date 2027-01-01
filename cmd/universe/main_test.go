@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -15,6 +17,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 func repoRoot(t *testing.T) string {
@@ -32,25 +36,122 @@ func TestRepoCheckPasses(t *testing.T) {
 	}
 }
 
+func TestNativeTools(t *testing.T) {
+	root := repoRoot(t)
+	for _, path := range []string{"hanzo.yml", "charts/service/Chart.yaml", "charts/service/values.yaml"} {
+		var doc map[string]any
+		if err := loadYAML(filepath.Join(root, path), &doc); err != nil || len(doc) == 0 {
+			t.Fatalf("%s: expected a YAML mapping, got %v", path, err)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "e2e/package.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pkg struct {
+		Dependencies    map[string]string
+		DevDependencies map[string]string
+	}
+	if err := json.Unmarshal(raw, &pkg); err != nil {
+		t.Fatal(err)
+	}
+	if pkg.DevDependencies["@hanzo/browser"] == "" {
+		t.Fatal("missing @hanzo/browser")
+	}
+	for _, deps := range []map[string]string{pkg.Dependencies, pkg.DevDependencies} {
+		for name := range deps {
+			for _, other := range []string{"playwright", "puppeteer", "vitest", "esbuild", "webpack"} {
+				if strings.Contains(strings.ToLower(name), other) {
+					t.Errorf("unexpected e2e dependency %s", name)
+				}
+			}
+		}
+	}
+}
+
 func TestRenderAllProfiles(t *testing.T) {
 	root := repoRoot(t)
-	profiles := []string{"local", "sovereign", "ha", "distributed", "mining", "proving", "validator", "reseller"}
-	for _, p := range profiles {
-		out, err := runRender(root, []string{p})
+	helm := func(t *testing.T, values string, args ...string) []byte {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "helm", args...)
+		cmd.Dir = root
+		cmd.Stdin = strings.NewReader(values)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("render %s: %v", p, err)
+			t.Fatalf("helm %v: %v\n%s%s", args, err, stderr.String(), out)
 		}
-		if !strings.Contains(out, "services:") {
-			t.Fatalf("render %s missing services block", p)
-		}
+		return out
 	}
-	composed, err := runRender(root, []string{"ha", "distributed", "mining", "proving", "validator", "reseller"})
-	if err != nil {
-		t.Fatalf("render composed: %v", err)
+	helm(t, "", "lint", "charts/service")
+	files, err := filepath.Glob(filepath.Join(root, "profiles", "*.yaml"))
+	if err != nil || len(files) < 8 {
+		t.Fatalf("profiles: expected at least eight, got %d (%v)", len(files), err)
 	}
-	if !strings.Contains(composed, "ghcr.io/hanzoai/edge") {
-		t.Fatalf("composed render missing pluggable edge image")
+	check := func(name string, profiles []string) {
+		t.Run(name, func(t *testing.T) {
+			values, err := runRender(root, profiles)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var spec struct {
+				Services map[string]struct {
+					Enabled    *bool
+					SourceOnly bool `yaml:"sourceOnly"`
+				}
+			}
+			if err := yaml.Unmarshal([]byte(values), &spec); err != nil || len(spec.Services) == 0 {
+				t.Fatalf("missing rendered services: %v", err)
+			}
+			for _, target := range []string{"all", "kubernetes", "native"} {
+				out := helm(t, values, "template", name, "charts/service", "-f", "-", "--set", "renderTarget="+target)
+				if name == "composed" && target == "all" && !bytes.Contains(out, []byte("ghcr.io/hanzoai/edge")) {
+					t.Fatal("composed chart lost the edge image")
+				}
+				workloads := make(map[string]bool)
+				native := make(map[string]bool)
+				dec := yaml.NewDecoder(bytes.NewReader(out))
+				for {
+					var doc struct {
+						Kind     string
+						Metadata struct {
+							Name   string
+							Labels map[string]string
+						}
+					}
+					if err := dec.Decode(&doc); err == io.EOF {
+						break
+					} else if err != nil {
+						t.Fatalf("%s: %v", target, err)
+					}
+					label := doc.Metadata.Labels["hanzo.ai/target"]
+					switch {
+					case doc.Kind == "ConfigMap" && (label == "native-systemd" || label == "native-compose"):
+						native[label] = true
+					case target == "native":
+						t.Fatalf("unexpected %s %q in native output", doc.Kind, doc.Metadata.Name)
+					case doc.Kind == "Deployment" || doc.Kind == "StatefulSet" || doc.Kind == "DaemonSet":
+						workloads[doc.Metadata.Name] = true
+					}
+				}
+				if target == "kubernetes" && len(native) != 0 || target != "kubernetes" && len(native) != 2 {
+					t.Errorf("%s: unexpected native outputs %v", target, native)
+				}
+				for svc, cfg := range spec.Services {
+					want := target != "native" && !cfg.SourceOnly && (cfg.Enabled == nil || *cfg.Enabled)
+					if workloads[svc] != want {
+						t.Errorf("%s: workload %s present=%t, want %t", target, svc, workloads[svc], want)
+					}
+				}
+			}
+		})
 	}
+	for _, f := range files {
+		name := strings.TrimSuffix(filepath.Base(f), ".yaml")
+		check(name, []string{name})
+	}
+	check("composed", []string{"ha", "distributed", "mining", "proving", "validator", "reseller"})
 }
 
 func TestCheckRejectsInvalidStates(t *testing.T) {
@@ -903,17 +1004,22 @@ exec '`+goBin+`' "$@"`)
 	}
 
 	// make e2e runs every step on its own data and ports, and leaves nothing.
-	for _, tool := range []string{"npm", "pnpm"} {
-		mustWrite(t, filepath.Join(tmp, "js", tool), "#!/bin/sh\nexit 0\n")
-		if err := os.Chmod(filepath.Join(tmp, "js", tool), 0o755); err != nil {
-			t.Fatal(err)
-		}
+	bun := filepath.Join(tmp, "tools", "bun")
+	okTool, err := exec.LookPath("true")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(bun), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(okTool, bun); err != nil {
+		t.Fatal(err)
 	}
 	mustWrite(t, filepath.Join(repo, "e2e", "node_modules", ".keep"), "")
 	if err := os.Remove(filepath.Join(repo, ".hanzo")); err != nil {
 		t.Fatal(err)
 	}
-	out, err = runLocal([]string{"PATH=" + filepath.Join(tmp, "js") + ":" + os.Getenv("PATH"), "TIMEOUT=30",
+	out, err = runLocal([]string{"PATH=" + filepath.Join(tmp, "tools") + ":" + os.Getenv("PATH"), "TIMEOUT=30",
 		"HANZO_DIR=", "NETWORK="}, "e2e")
 	if err != nil || !strings.Contains(out, "[e2e] passed: 12 ok, 1 skipped") || strings.Contains(out, "[e2e] FAIL") ||
 		strings.Contains(out, "[e2e] ok   accounts survive") {
